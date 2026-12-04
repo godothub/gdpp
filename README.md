@@ -26,6 +26,26 @@
 
 GDPP targets compatibility with official GDScript and plans to support additional syntax. If you encounter compatibility issues or have suggestions for future GDScript syntax enhancements, please share them through an [issue](https://github.com/godothub/gdpp/issues).
 
+### Use a `Script` constant as a type across scripts
+
+In GDPP, a `Script` constant that refers to a class can be used in another script's type annotations, `is` checks, and `as` casts.
+
+```gdscript
+# model.gd
+class Part extends RefCounted: pass
+const PartType: Script = Part
+```
+
+```gdscript
+# consumer.gd
+const Model = preload("res://model.gd")
+
+func as_part(value: Variant) -> Model.PartType:
+    return value as Model.PartType
+```
+
+To run the same source directly in Godot 4.7.2, declare the alias as `const PartType = Part`.
+
 ## Plugin Support
 
 Use the **GDPP Plugins** panel or a YAML configuration to export a GDScript plugin as a compiled GDPP plugin for use in other Godot projects. Using the exported plugin requires neither GDPP nor a C++ compiler. The package retains `.gd` interface files for resource references and public APIs; plugin logic runs in the native library.
@@ -103,4 +123,4 @@ GDScript code that makes frequent engine calls may not see a significant perform
 ## License
 
 1. The code in this repository is GDPP Community Edition. It is fully open source and free under the [MIT License](https://github.com/godothub/gdpp/blob/main/LICENSE).
-2. GDPP Community Edition uses the `1.x` version series, while Professional Edition uses `2.x`. Professional Edition is free for individual users, including small indie game teams that are not organized as companies. Companies, organizations, and institutions should [contact us](mailto:contact@godothub.com).
+2. GDPP Community Edition uses the `1.x` version series, while Professional Edition uses `2.x`. Professional Edition is free for individual users, including small indie game teams that are not organized as companies. If you need additional commercial support or represent a company, organization, or institution, please [contact us](mailto:contact@godothub.com).

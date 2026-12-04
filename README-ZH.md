@@ -26,6 +26,26 @@
 
 GDPP 以官方 GDScript 为兼容目标，同时计划提供更多语法支持。如果您发现兼容性问题、或者想对更完善的 GDScript 语法规划提出建议，欢迎通过 [issue](https://github.com/godothub/gdpp/issues) 向我们反馈。
 
+### 跨脚本使用 `Script` 常量作为类型
+
+在 GDPP 中，指向类的 `Script` 常量可在其他脚本的类型标注、`is` 检查和 `as` 转换中使用。
+
+```gdscript
+# model.gd
+class Part extends RefCounted: pass
+const PartType: Script = Part
+```
+
+```gdscript
+# consumer.gd
+const Model = preload("res://model.gd")
+
+func as_part(value: Variant) -> Model.PartType:
+    return value as Model.PartType
+```
+
+要在原生 Godot 4.7.2 中直接运行同一份源码，可将声明写为 `const PartType = Part`。
+
 ## 插件支持
 
 可以使用 **GDPP Plugins** 面板或 YAML 配置，将 GDScript 插件导出为编译好的 GDPP 插件，安装到其他 Godot 项目中使用。使用导出的插件无需安装 GDPP 或 C++ 编译器。导出包保留资源引用和公开接口所需的 `.gd` 文件，插件逻辑编译进原生库。
@@ -103,4 +123,4 @@ targets:
 ## 许可证
 
 1. 本仓库里的代码为 GDPP 社区版，遵守 [MIT](https://github.com/godothub/gdpp/blob/main/LICENSE) 协议，完全开源免费。
-2. GDPP 社区版使用 `1.x` 版本号，区别于专业版的 `2.x` 版本。专业版对于个人用户（包括非企业形式的独游小团体）免费使用，企业、单位和机构等用户请[联系我们](mailto:contact@godothub.com)。
+2. GDPP 社区版使用 `1.x` 版本号，区别于专业版的 `2.x` 版本。专业版对于个人用户（包括非企业形式的独游小团体）免费使用。如果需要额外的商业支持，或者你是企业、单位和机构等类型的用户，请[联系我们](mailto:contact@godothub.com)。

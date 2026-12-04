@@ -1,3 +1,25 @@
+## 2.1.7
+
+- Fix false type errors in arrays and dictionaries that use custom classes.
+- Resolve nested class and enum aliases across scripts and scopes.
+- Support inheritance, construction, and static calls through class aliases.
+- Allow cross-script `Script` constants that refer to classes as types in GDPP.
+- Fix incorrect base classes and false inheritance cycles across scripts.
+- Update public interfaces when a type alias they use changes.
+- Preserve array and dictionary references in `as` casts.
+- Fix container type checks involving `Variant` type arguments.
+- Check array and dictionary literals against the cast target.
+- Report incorrect type argument counts for arrays and dictionaries.
+- Respect local variables and constants that shadow type names.
+- Reject out-of-scope inner classes and unregistered script names used as types.
+- Report fields, constants, and signals that reuse an engine class name.
+- Allow semicolons to end or separate signal and enum declarations.
+- Report missing semicolons between statements on the same line.
+- Allow `@warning_ignore` on the same line as its statement.
+- Accept `match` and `when` as identifiers.
+- Support nested conditions and loops in single-line lambdas.
+- Fix lambdas consuming the next statement.
+
 ## 2.1.6
 
 - Fix export failures caused by Windows directory permissions.
