@@ -82,6 +82,14 @@ PYTHON_FRAME = re.compile(
     rb'(?m)^(?:[0-9]{1,8}: )?[ \t]*File "(?:[^"\r\n]{0,1024}[/\\])?'
     rb'([^/\\:"\r\n]{1,200}\.py)", line ([0-9]{1,8})\b'
 )
+ENGINE_FRAME = re.compile(
+    rb"(?m)^(?:[0-9]{1,8}: )?[ \t]*(?:at:|\[[0-9]+\])[ \t]+[^\r\n]{1,256}\("
+    rb"(?:[^\r\n]{0,1024}[/\\])?([^/\\:\r\n]{1,200}\.(?:cpp|h|gd)):([0-9]{1,8})\)[ \t]*\r?$"
+)
+CMAKE_FRAME = re.compile(
+    rb"(?m)^CMake Error at (?:[^\r\n]{0,1024}[/\\])?"
+    rb"([^/\\:\r\n]{1,200}\.(?:cmake|txt)):([0-9]{1,8}) \([a-zA-Z0-9_]+\):"
+)
 BUILD_FAILURE_MARKERS = (
     (b"filename longer than 260 characters", "windows-path-length"),
     (b"cannot create temporary file", "compiler-temporary-file"),
@@ -127,6 +135,17 @@ BUILD_FAILURE_MARKERS = (
     (b"internal compiler error:", "compiler-internal"),
     (b"undefined reference to", "undefined-reference"),
     (b"multiple definition of", "multiple-definition"),
+    (b"unable to open", "open-failed"),
+    (b"permission denied", "permission-denied"),
+    (b"failed to load", "load-failed"),
+    (b"invalid uid", "invalid-uid"),
+    (b"deprecated", "deprecated"),
+    (b"condition \"", "engine-condition"),
+    (b"parameter \"", "engine-parameter"),
+    (b"does not exist", "not-found"),
+    (b"no such file or directory", "missing-file"),
+    (b"cannot open", "cannot-open"),
+    (b"no display", "no-display"),
 )
 
 
@@ -333,8 +352,9 @@ def summary(log: Path, status: int, job: str, step: str) -> str:
         fields.append(f"locations={','.join(locations)}")
     frames = sorted({
         hashlib.sha256(match[1] + b":" + match[2]).hexdigest()[:16]
-        for match in PYTHON_FRAME.finditer(payload)
-    })[:12]
+        for pattern in (PYTHON_FRAME, ENGINE_FRAME, CMAKE_FRAME)
+        for match in pattern.finditer(payload)
+    })[:16]
     if frames:
         fields.append(f"frames={','.join(frames)}")
     paths = safe_package_paths(payload)

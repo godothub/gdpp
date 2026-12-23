@@ -167,6 +167,20 @@ class PrivateStepCaptureTest(unittest.TestCase):
         for part in (b"project", b"private.py", b"secret", b"message"):
             self.assertNotIn(part, result.stdout)
 
+    def test_engine_and_cmake_locations_do_not_publish_paths_or_symbols(self) -> None:
+        result = self.run_script(
+            "printf '%s\\n' "
+            "'51:    at: secret (editor/customer.cpp:234)' "
+            "'         [0] secret (res://private/local.gd:13)' "
+            "'CMake Error at src/private/CMakeLists.txt:49 (message):'; exit 1"
+        )
+        expected = b",".join(sorted(hashlib.sha256(site).hexdigest()[:16].encode()
+                                    for site in (b"customer.cpp:234", b"local.gd:13", b"CMakeLists.txt:49")))
+        self.assertEqual([f for f in result.stdout.split() if f.startswith(b"frames=")],
+                         [b"frames=" + expected])
+        for private in (b"secret", b"customer", b"local.gd", b"CMakeLists.txt"):
+            self.assertNotIn(private, result.stdout)
+
     def test_compile_locations_hide_the_source_and_deduplicate_checkouts(self) -> None:
         result = self.run_script(
             "printf '%s\\n' "
