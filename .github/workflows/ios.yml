@@ -37,7 +37,7 @@ concurrency:
 jobs:
   target-sdk:
     name: iOS Host SDK / arm64 + Universal Simulator
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - name: Check out public pipeline
@@ -115,7 +115,7 @@ jobs:
   xcode-project:
     name: iOS Xcode project / Godot 4.6.2 / unsigned Simulator
     needs: target-sdk
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out public pipeline

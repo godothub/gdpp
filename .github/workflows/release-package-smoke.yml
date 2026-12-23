@@ -34,7 +34,7 @@ jobs:
         include:
           - platform_host: mac
             toolchain: clang
-            os: macos-15
+            os: macos-26
             preset: macOS Universal
             archive: gdpp.zip
             payload_platform: macos

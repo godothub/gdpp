@@ -46,7 +46,7 @@ jobs:
       matrix:
         include:
           - host: mac-universal
-            os: macos-15
+            os: macos-26
             sdk_platform: macos
             sdk_arch: universal
             platform_minimum: macOS_11.0

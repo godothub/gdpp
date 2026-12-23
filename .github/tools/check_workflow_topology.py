@@ -686,7 +686,7 @@ def main() -> int:
     actual_smokes = sorted((entry["archive"], entry["os"], entry["toolchain"]) for entry in smoke_matrix)
     expected_smokes = sorted(
         (
-            ("gdpp.zip", "macos-15", "clang"),
+            ("gdpp.zip", "macos-26", "clang"),
             ("gdpp.zip", "ubuntu-22.04", "gcc"),
             ("gdpp.zip", "windows-2025", "msvc"),
             ("gdpp.zip", "windows-2025", "mingw"),
