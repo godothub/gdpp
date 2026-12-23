@@ -41,6 +41,10 @@ runs:
           exit 2
         fi
         release="$GODOT_VERSION"
+        # Exact manifest versions use a zero patch. Godot omits it in stable release tags.
+        if [[ "$release" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+          release="${release%.0}"
+        fi
         if [[ "$release" != *-* ]]; then
           release+="-stable"
         fi

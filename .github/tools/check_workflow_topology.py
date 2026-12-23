@@ -758,13 +758,11 @@ def main() -> int:
     }
     expected_supplemental_projects = {
         "konado": "4.8",
-        "pixelorama": "4.8",
         "source-of-mana": "4.8",
-        "dialogue-manager": "4.8",
     }
     if supplemental_projects != expected_supplemental_projects:
         fail(
-            "the external-project matrix must supplement every declared 4.7 project "
+            "the external-project matrix must supplement the declared 4.7.1 projects "
             "with Godot 4.8"
         )
     external_steps = external_projects["steps"]

@@ -732,7 +732,6 @@ jobs:
           - name: Pixelorama
             id: pixelorama
             manifest: test/compatibility/pixelorama.json
-            supplemental_engine: "4.8"
           - name: Open RPG
             id: open-rpg
             manifest: test/compatibility/open_rpg.json
@@ -752,7 +751,6 @@ jobs:
           - name: Dialogue Manager
             id: dialogue-manager
             manifest: test/compatibility/dialogue_manager.json
-            supplemental_engine: "4.8"
           - name: Phantom Camera
             id: phantom-camera
             manifest: test/compatibility/phantom_camera.json
