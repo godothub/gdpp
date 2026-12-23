@@ -130,6 +130,17 @@ class PrivateStepCaptureTest(unittest.TestCase):
         for private in (b"source.cpp", b"secret", b"unable to execute command"):
             self.assertNotIn(private, result.stdout)
 
+    def test_export_failure_categories_do_not_disclose_engine_messages(self) -> None:
+        result = self.run_script(
+            "printf '%s\\n' 'official runtime feature AOT export emitted a forbidden diagnostic' "
+            "'WARNING: GDPP: release build: /private/project.cpp secret' "
+            "'lto-wrapper: private toolchain details'; exit 8"
+        )
+        self.assertEqual(result.returncode, 8)
+        self.assertIn(b"codes=addon-warning,engine-diagnostic,lto-wrapper", result.stdout)
+        for private in (b"project.cpp", b"secret", b"toolchain"):
+            self.assertNotIn(private, result.stdout)
+
     def test_ctest_reports_failed_tests_without_trailing_labels(self) -> None:
         result = self.run_script(
             "printf '%s\\r\\n' "

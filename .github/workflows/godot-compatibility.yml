@@ -60,7 +60,7 @@ defaults:
     working-directory: source
 
 concurrency:
-  group: godot-compatibility-${{ github.workflow }}-${{ github.ref }}
+  group: godot-compatibility-${{ github.workflow }}-${{ github.ref }}-${{ inputs.target }}
   cancel-in-progress: true
 
 jobs:

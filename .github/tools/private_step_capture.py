@@ -111,6 +111,22 @@ BUILD_FAILURE_MARKERS = (
     (b"each download failed", "dependency-download"),
     (b"hash mismatch", "dependency-digest"),
     (b"error evaluating generator expression", "generator-expression"),
+    (b"godot returned success after the official feature export failed", "export-rejected"),
+    (b"official aot export has no readable build receipt", "export-receipt"),
+    (b"expected a release native build with a godot", "export-profile"),
+    (b"official runtime feature export is missing", "export-executable"),
+    (b"emitted a forbidden diagnostic", "engine-diagnostic"),
+    (b"reached a forbidden backend invariant", "backend-invariant"),
+    (b"warning: gdpp:", "addon-warning"),
+    (b"error: gdpp", "addon-error"),
+    (b"script error:", "script-error"),
+    (b"objectdb instances were leaked", "object-leak"),
+    (b"resources still in use at exit", "resource-leak"),
+    (b"lto-wrapper:", "lto-wrapper"),
+    (b"no space left on device", "disk-full"),
+    (b"internal compiler error:", "compiler-internal"),
+    (b"undefined reference to", "undefined-reference"),
+    (b"multiple definition of", "multiple-definition"),
 )
 
 
