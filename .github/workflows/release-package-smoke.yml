@@ -126,7 +126,11 @@ jobs:
           rm -rf "$project"
           cp -R example "$project"
           rm -rf "$project/.godot" "$project/addons/gdpp"
-          unzip -q "$archive" -d "$project"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            (cd "$project" && cmake -E tar xf "$archive")
+          else
+            unzip -q "$archive" -d "$project"
+          fi
           if [[ "${{ matrix.toolchain }}" == mingw ]]; then
             printf '\n[gdpp]\n\nbuild/cpp_compiler="g++.exe"\n' >> "$project/project.godot"
           fi

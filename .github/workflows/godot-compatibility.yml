@@ -694,8 +694,11 @@ jobs:
       - name: Build pinned upstream assemblies and compare native results
         env:
           GIT_LFS_SKIP_SMUDGE: "1"
+          # The native probes require -Werror=infinite-recursion, unavailable in GCC 11.
+          CXX: g++-12
         run: |
           set -euo pipefail
+          command -v "$CXX"
           failed=0
           for manifest in test/compatibility/managed/*.json; do
             id=$(basename "$manifest" .json)
@@ -705,7 +708,7 @@ jobs:
                  --destination "$corpus" --build-root build ||
                ! python3 test/managed_corpus.py --manifest "$manifest" --corpus "$corpus" \
                  --gdpp build/dev/bin/gdpp --decoder build/dev/bin/gdpp_cil_corpus \
-                 --cxx g++ --output "build/managed-evidence/$id"; then
+                 --cxx "$CXX" --output "build/managed-evidence/$id"; then
               echo "::error::Managed project failed for $id"
               failed=1
             fi

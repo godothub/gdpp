@@ -86,7 +86,12 @@ runs:
           bash "$GDPP_SOURCE_ROOT/tools/download_with_retry.sh" \
             "https://github.com/godotengine/godot-builds/releases/download/${release}/$editor_archive" \
             "$root/editor.zip"
-          unzip -q "$root/editor.zip" -d "$root"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # Git Bash may not include unzip. CMake is already required on the runner.
+            (cd "$root" && cmake -E tar xf editor.zip)
+          else
+            unzip -q "$root/editor.zip" -d "$root"
+          fi
           case "$RUNNER_OS" in
             Linux)
               if [[ "$GODOT_EDITION" == "dotnet" ]]; then
@@ -147,10 +152,10 @@ runs:
         elif [[ "$template_set" == "macos" ]]; then
           unzip -q "$archive" templates/macos.zip templates/version.txt -d "$extracted"
         elif [[ "$template_set" == "windows" ]]; then
-          unzip -q "$archive" \
+          (cd "$extracted" && cmake -E tar xf "$archive" \
             templates/windows_debug_x86_64.exe \
             templates/windows_release_x86_64.exe \
-            templates/version.txt -d "$extracted"
+            templates/version.txt)
         elif [[ "$template_set" == "android" ]]; then
           unzip -q "$archive" templates/android_debug.apk templates/android_release.apk \
             templates/version.txt -d "$extracted"
