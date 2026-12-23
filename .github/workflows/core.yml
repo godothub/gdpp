@@ -18,8 +18,8 @@ on:
         required: true
   workflow_dispatch:
     inputs:
-      early_checks:
-        description: Check Windows packaging and mixed projects before the full suites
+      platform_smoke:
+        description: Only check Windows packaging and mixed Godot projects
         type: boolean
         default: false
       roslyn_full:
@@ -45,7 +45,7 @@ defaults:
     working-directory: source
 
 concurrency:
-  group: core-${{ github.workflow }}-${{ github.ref }}
+  group: core-${{ github.workflow }}-${{ github.ref }}-${{ inputs.platform_smoke || false }}
   cancel-in-progress: true
 
 jobs:
@@ -72,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26, windows-2025]
+        os: ${{ fromJSON(inputs.platform_smoke && '["windows-2025"]' || '["ubuntu-22.04","macos-26","windows-2025"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -118,9 +118,10 @@ jobs:
       - name: Build compiler and unit tests
         run: cmake --build --preset dev --parallel
       - name: Check Windows packaging and managed execution
-        if: runner.os == 'Windows' && inputs.early_checks
+        if: inputs.platform_smoke
         run: ctest --preset dev --no-tests=error -R '^gdpp[.](unit|release[.]packaging|cil[.]roslyn)$'
       - name: Run compiler tests
+        if: ${{ !inputs.platform_smoke }}
         run: ctest --preset dev
 
   managed-aot:
@@ -175,21 +176,21 @@ jobs:
             -DGDPP_TEST_DOTNET_EXECUTABLE="$(command -v dotnet)"
           cmake --build --preset managed-aot --parallel
       - name: Check mixed Godot projects and native export
-        if: steps.version.outputs.managed == 'true' && inputs.early_checks
+        if: steps.version.outputs.managed == 'true' && inputs.platform_smoke
         run: ctest --preset managed-aot --no-tests=error -R '^gdpp[.]cil[.](godot_roslyn|native_export)$'
       - name: Test the compiler against Godot, Roslyn and a released NuGet package
-        if: steps.version.outputs.managed == 'true'
+        if: steps.version.outputs.managed == 'true' && !inputs.platform_smoke
         run: ctest --preset managed-aot --output-junit "$PWD/build/managed-aot/managed.xml"
       - name: Compare managed graph reads with NativeAOT
-        if: steps.version.outputs.managed == 'true'
+        if: steps.version.outputs.managed == 'true' && !inputs.platform_smoke
         run: |
           python3 tools/run_managed_comparison.py --gdpp build/managed-aot/bin/gdpp \
             --cxx clang++ --enforce-graph-budget --output build/managed-aot/managed-graph.json
       - name: Require a working native Roslyn compiler
-        if: steps.version.outputs.managed == 'true' && inputs.roslyn_full
+        if: steps.version.outputs.managed == 'true' && inputs.roslyn_full && !inputs.platform_smoke
         run: cmake --build --preset managed-aot --target gdpp_roslyn_acceptance
       - name: Record managed validation scope
-        if: always() && steps.version.outputs.managed == 'true'
+        if: always() && steps.version.outputs.managed == 'true' && !inputs.platform_smoke
         env:
           FULL_REQUESTED: ${{ inputs.roslyn_full }}
         run: |
@@ -251,6 +252,7 @@ jobs:
           PYTHON
 
   ubsan:
+    if: ${{ !inputs.platform_smoke }}
     needs: source
     name: Core / Ubuntu / undefined behavior
     runs-on: ubuntu-22.04
@@ -282,6 +284,7 @@ jobs:
         run: ctest --test-dir build/ci-ubsan --output-on-failure
 
   asan:
+    if: ${{ !inputs.platform_smoke }}
     needs: source
     name: Core / Ubuntu / address safety
     runs-on: ubuntu-22.04
@@ -313,6 +316,7 @@ jobs:
         run: ctest --test-dir build/ci-asan --output-on-failure
 
   frontend-fuzz:
+    if: ${{ !inputs.platform_smoke }}
     needs: source
     name: Core / Ubuntu / frontend fuzz
     runs-on: ubuntu-22.04
@@ -353,6 +357,7 @@ jobs:
             -max_total_time=90 \
             -artifact_prefix=build/ci-frontend-fuzz/fuzz-artifacts/
   tsan:
+    if: ${{ !inputs.platform_smoke }}
     needs: source
     name: Core / Ubuntu / thread safety
     runs-on: ubuntu-22.04
