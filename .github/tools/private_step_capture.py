@@ -71,6 +71,12 @@ COMPILER_ERROR = re.compile(
     rb"(?m)^(?:[^\r\n]{1,1024}:\d+:(?:\d+:)?\s*|(?:clang(?:\+\+)?|gcc|g\+\+):\s*)(?:fatal )?error:",
     re.IGNORECASE,
 )
+# Correlate diagnostics with a local checkout without printing a private path,
+# source line, identifier or compiler message. Ignore the runner's checkout path.
+COMPILER_LOCATION = re.compile(
+    rb"(?mi)^(?:[^\r\n]{0,1024}[/\\])?([^/\\:\r\n]{1,200}\.(?:cpp|c|hpp|h|inc))"
+    rb":([0-9]{1,8}):(?:[0-9]+:)?[ \t]*(?:fatal )?error:"
+)
 BUILD_FAILURE_MARKERS = (
     (b"filename longer than 260 characters", "windows-path-length"),
     (b"cannot create temporary file", "compiler-temporary-file"),
@@ -298,6 +304,12 @@ def summary(log: Path, status: int, job: str, step: str) -> str:
     codes = build_failure_codes(payload)
     if codes:
         fields.append(f"codes={','.join(codes)}")
+    locations = sorted({
+        hashlib.sha256(match[1] + b":" + match[2]).hexdigest()[:16]
+        for match in COMPILER_LOCATION.finditer(payload)
+    })[:8]
+    if locations:
+        fields.append(f"locations={','.join(locations)}")
     paths = safe_package_paths(payload)
     if paths:
         fields.append(f"paths={','.join(paths)}")

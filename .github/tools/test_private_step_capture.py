@@ -130,6 +130,20 @@ class PrivateStepCaptureTest(unittest.TestCase):
         for private in (b"source.cpp", b"secret", b"unable to execute command"):
             self.assertNotIn(private, result.stdout)
 
+    def test_compile_locations_hide_the_source_and_deduplicate_checkouts(self) -> None:
+        result = self.run_script(
+            "printf '%s\\n' "
+            "'/home/private/a.cpp:42:8: error: secret [-Werror=shadow]' "
+            "'relative/path/a.cpp:42: fatal error: other secret' "
+            "'/home/private/b.hpp:95:3: warning: private text'; exit 1"
+        )
+        self.assertEqual(result.returncode, 1)
+        expected = hashlib.sha256(b"a.cpp:42").hexdigest()[:16].encode()
+        self.assertEqual([f for f in result.stdout.split() if f.startswith(b"locations=")],
+                         [b"locations=" + expected])
+        for part in (b"home/", b"a.cpp", b"b.hpp", b":42", b"secret"):
+            self.assertNotIn(part, result.stdout)
+
     def test_editor_display_failures_publish_only_fixed_capability_codes(self) -> None:
         result = self.run_script(
             "printf '%s\\n' 'GDPP_EDITOR_DISPLAY_FAILED=surface-extension' "
