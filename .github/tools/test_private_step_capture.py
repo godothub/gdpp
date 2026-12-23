@@ -130,6 +130,32 @@ class PrivateStepCaptureTest(unittest.TestCase):
         for private in (b"source.cpp", b"secret", b"unable to execute command"):
             self.assertNotIn(private, result.stdout)
 
+    def test_ctest_reports_failed_tests_without_trailing_labels(self) -> None:
+        result = self.run_script(
+            "printf '%s\\r\\n' "
+            "'  30 - gdpp.cil.roslyn (Failed)           managed-aot' "
+            "'  45 - gdpp.unit (Timeout)' "
+            "'  56 - gdpp.architecture (Not Run)  private-label'; exit 8"
+        )
+        self.assertEqual(result.returncode, 8)
+        self.assertIn(b"tests=gdpp.architecture,gdpp.cil.roslyn,gdpp.unit", result.stdout)
+        self.assertNotIn(b"managed-aot", result.stdout)
+        self.assertNotIn(b"private-label", result.stdout)
+
+    def test_tracebacks_only_emit_bounded_frame_hashes(self) -> None:
+        result = self.run_script(
+            "printf '%s\\n' "
+            "'  File \"/home/project/private.py\", line 18, in secret' "
+            "'2:   File \"C:\\project\\private.py\", line 18, in secret' "
+            "'AssertionError: private message'; exit 8"
+        )
+        self.assertEqual(result.returncode, 8)
+        expected = hashlib.sha256(b"private.py:18").hexdigest()[:16].encode()
+        self.assertEqual([f for f in result.stdout.split() if f.startswith(b"frames=")],
+                         [b"frames=" + expected])
+        for part in (b"project", b"private.py", b"secret", b"message"):
+            self.assertNotIn(part, result.stdout)
+
     def test_compile_locations_hide_the_source_and_deduplicate_checkouts(self) -> None:
         result = self.run_script(
             "printf '%s\\n' "

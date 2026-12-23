@@ -32,8 +32,8 @@ EDITOR_PROGRESS_REASONS = frozenset((
 ))
 SAFE_IDENTIFIER = re.compile(r"[^A-Za-z0-9_.:+-]+")
 FAILED_TEST = re.compile(
-    rb"(?m)^\s*\d+\s+-\s+([A-Za-z0-9_.:+-]{1,160})\s+"
-    rb"\((?:Failed|Timeout|SEGFAULT|Not Run)\)\s*$"
+    rb"(?m)^[ \t]*\d+[ \t]+-[ \t]+([A-Za-z0-9_.:+-]{1,160})[ \t]+"
+    rb"\((?:Failed|Timeout|SEGFAULT|Not Run)\)(?:[ \t]+[^\r\n]*)?\r?$"
 )
 FAILED_CASE = re.compile(rb"(?m)^\[fail\] ([^\r\n]{1,1024})\r?$")
 FAILED_EDITOR_CASE = re.compile(
@@ -77,6 +77,10 @@ COMPILER_LOCATION = re.compile(
     rb"(?mi)^(?:[^\r\n]{0,1024}[/\\])?([^/\\:\r\n]{1,200}\.(?:cpp|c|hpp|h|inc))"
     rb"(?::([0-9]{1,8}):(?:[0-9]+:)?[ \t]*(?:fatal )?error:"
     rb"|\(([0-9]{1,8})(?:,[0-9]+)?\)[ \t]*:[ \t]*(?:fatal error|error|warning) C[0-9]{4}:)"
+)
+PYTHON_FRAME = re.compile(
+    rb'(?m)^(?:[0-9]{1,8}: )?[ \t]*File "(?:[^"\r\n]{0,1024}[/\\])?'
+    rb'([^/\\:"\r\n]{1,200}\.py)", line ([0-9]{1,8})\b'
 )
 BUILD_FAILURE_MARKERS = (
     (b"filename longer than 260 characters", "windows-path-length"),
@@ -311,6 +315,12 @@ def summary(log: Path, status: int, job: str, step: str) -> str:
     })[:8]
     if locations:
         fields.append(f"locations={','.join(locations)}")
+    frames = sorted({
+        hashlib.sha256(match[1] + b":" + match[2]).hexdigest()[:16]
+        for match in PYTHON_FRAME.finditer(payload)
+    })[:12]
+    if frames:
+        fields.append(f"frames={','.join(frames)}")
     paths = safe_package_paths(payload)
     if paths:
         fields.append(f"paths={','.join(paths)}")
