@@ -61,7 +61,7 @@ PACKAGED_BINARY_PATH = re.compile(
     rb"((?:binary|sdk/lib)/[A-Za-z0-9_.+/-]{1,240})\s*$"
 )
 COMPILER_DIAGNOSTIC_CODE = re.compile(
-    rb"(?:(?:\[|,)(-W(?:error=)?[A-Za-z0-9_+.-]{1,80})(?=[,\]])|\b(?:fatal error|error|warning) (C[0-9]{4}|LNK[0-9]{4})\b|\b(GDS[1-5][0-9]{3})\b)"
+    rb"(?:(?:\[|,)(-W(?:error=)?[A-Za-z0-9_+.-]{1,80})(?=[,\]])|\b(?:fatal error|error|warning) (C[0-9]{4}|LNK[0-9]{4})\b|\b(GDS[1-5][0-9]{3}|PRJ[0-9]{4}|MSB[0-9]{4}|NETSDK[0-9]{4}|NU[0-9]{4}|CS[0-9]{4})\b)"
 )
 TIMEOUT_FAILURE = re.compile(
     rb"\btimed out\b|\bTimeout(?:Error|Expired)\b|\*\*\*Timeout\b|\(Timeout\)",
@@ -91,6 +91,30 @@ CMAKE_FRAME = re.compile(
     rb"([^/\\:\r\n]{1,200}\.(?:cmake|txt)):([0-9]{1,8}) \([a-zA-Z0-9_]+\):"
 )
 BUILD_FAILURE_MARKERS = (
+    (b"system.badimageformatexception", "managed-bad-image"),
+    (b"system.invalidprogramexception", "managed-invalid-il"),
+    (b"system.typeloadexception", "managed-type-load"),
+    (b"system.missingmethodexception", "managed-missing-method"),
+    (b"system.filenotfoundexception", "managed-missing-file"),
+    (b"system.io.filenotfoundexception", "managed-missing-file"),
+    (b"system.io.fileloadexception", "managed-file-load"),
+    (b"system.typeinitializationexception", "managed-type-init"),
+    (b"system.nullreferenceexception", "managed-null-reference"),
+    (b"system.overflowexception", "managed-overflow"),
+    (b"returned non-zero exit status 1.", "child-exit-1"),
+    (b"returned non-zero exit status 2.", "child-exit-2"),
+    (b"segmentation fault", "segfault"),
+    (b"signal.sigsegv", "segfault"),
+    (b"signal.sigabrt", "abort"),
+    (b"stack overflow", "stack-overflow"),
+    (b"stack-overflow", "stack-overflow"),
+    (b"warning: prepare templates:", "export-templates"),
+    (b"warning: debug symbols link:", "export-debug-link"),
+    (b"missing text server data", "export-text-server"),
+    (b"warning: export:", "export-warning"),
+    (b"warning: gdextension:", "extension-warning"),
+    (b"introduced a diagnostic signature", "new-diagnostic"),
+    (b"export did not report a completed", "missing-export-summary"),
     (b"filename longer than 260 characters", "windows-path-length"),
     (b"cannot create temporary file", "compiler-temporary-file"),
     (b"killed: 9", "process-killed"),

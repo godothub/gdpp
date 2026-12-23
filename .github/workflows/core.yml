@@ -18,6 +18,10 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      early_checks:
+        description: Check Windows packaging and mixed projects before the full suites
+        type: boolean
+        default: false
       roslyn_full:
         description: Require native Roslyn compiler bootstrap and deterministic output parity
         type: boolean
@@ -113,6 +117,9 @@ jobs:
           grep -Fxq 'compile_definitions NDEBUG|_ITERATOR_DEBUG_LEVEL=0' "$receipt"
       - name: Build compiler and unit tests
         run: cmake --build --preset dev --parallel
+      - name: Check Windows packaging and managed execution
+        if: runner.os == 'Windows' && inputs.early_checks
+        run: ctest --preset dev --no-tests=error -R '^gdpp[.](unit|release[.]packaging|cil[.]roslyn)$'
       - name: Run compiler tests
         run: ctest --preset dev
 
@@ -156,7 +163,7 @@ jobs:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
           version: "4.8"
           templates: host
-      - name: Test the compiler against Godot, Roslyn and a released NuGet package
+      - name: Build the managed integration tests
         if: steps.version.outputs.managed == 'true'
         env:
           EDITOR: ${{ steps.godot.outputs.executable }}
@@ -167,7 +174,12 @@ jobs:
             -DGDPP_TEST_GODOT_NUPKGS="$(dirname "$EDITOR")/GodotSharp/Tools/nupkgs" \
             -DGDPP_TEST_DOTNET_EXECUTABLE="$(command -v dotnet)"
           cmake --build --preset managed-aot --parallel
-          ctest --preset managed-aot --output-junit "$PWD/build/managed-aot/managed.xml"
+      - name: Check mixed Godot projects and native export
+        if: steps.version.outputs.managed == 'true' && inputs.early_checks
+        run: ctest --preset managed-aot --no-tests=error -R '^gdpp[.]cil[.](godot_roslyn|native_export)$'
+      - name: Test the compiler against Godot, Roslyn and a released NuGet package
+        if: steps.version.outputs.managed == 'true'
+        run: ctest --preset managed-aot --output-junit "$PWD/build/managed-aot/managed.xml"
       - name: Compare managed graph reads with NativeAOT
         if: steps.version.outputs.managed == 'true'
         run: |

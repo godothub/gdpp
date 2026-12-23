@@ -576,6 +576,16 @@ class PrivateStepCaptureTest(unittest.TestCase):
         for private in (b"source.gd", b"secret", b"plugin"):
             self.assertNotIn(private, result.stdout)
 
+    def test_managed_and_project_diagnostics_keep_only_known_codes(self) -> None:
+        result = self.run_script(
+            "printf '%s\\n' 'error[PRJ0012] private/root' 'MSB1001: hidden' "
+            "'System.BadImageFormatException: secret.dll' "
+            "'PRJ12345 UNKNOWN1234 CS1234private'; exit 1"
+        )
+        self.assertIn(b"codes=MSB1001,PRJ0012,managed-bad-image", result.stdout)
+        for private in (b"secret", b"root", b"hidden", b"PRJ12345", b"UNKNOWN", b"CS1234"):
+            self.assertNotIn(private, result.stdout)
+
     def test_package_failure_allows_only_a_packaged_relative_binary_path(self) -> None:
         result = self.run_script(
             "printf '%s\\n' "
