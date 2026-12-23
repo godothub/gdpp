@@ -70,7 +70,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -120,7 +120,7 @@ jobs:
     needs: source
     name: Core / Godot C# and NuGet AOT
     runs-on: ubuntu-22.04
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
