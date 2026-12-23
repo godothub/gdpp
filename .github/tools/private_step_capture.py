@@ -75,7 +75,8 @@ COMPILER_ERROR = re.compile(
 # source line, identifier or compiler message. Ignore the runner's checkout path.
 COMPILER_LOCATION = re.compile(
     rb"(?mi)^(?:[^\r\n]{0,1024}[/\\])?([^/\\:\r\n]{1,200}\.(?:cpp|c|hpp|h|inc))"
-    rb":([0-9]{1,8}):(?:[0-9]+:)?[ \t]*(?:fatal )?error:"
+    rb"(?::([0-9]{1,8}):(?:[0-9]+:)?[ \t]*(?:fatal )?error:"
+    rb"|\(([0-9]{1,8})(?:,[0-9]+)?\)[ \t]*:[ \t]*(?:fatal error|error|warning) C[0-9]{4}:)"
 )
 BUILD_FAILURE_MARKERS = (
     (b"filename longer than 260 characters", "windows-path-length"),
@@ -305,7 +306,7 @@ def summary(log: Path, status: int, job: str, step: str) -> str:
     if codes:
         fields.append(f"codes={','.join(codes)}")
     locations = sorted({
-        hashlib.sha256(match[1] + b":" + match[2]).hexdigest()[:16]
+        hashlib.sha256(match[1] + b":" + (match[2] or match[3])).hexdigest()[:16]
         for match in COMPILER_LOCATION.finditer(payload)
     })[:8]
     if locations:

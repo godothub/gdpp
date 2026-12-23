@@ -135,10 +135,13 @@ class PrivateStepCaptureTest(unittest.TestCase):
             "printf '%s\\n' "
             "'/home/private/a.cpp:42:8: error: secret [-Werror=shadow]' "
             "'relative/path/a.cpp:42: fatal error: other secret' "
+            "'C:\\private\\a.cpp(42,8): error C2220: secret' "
+            "'C:\\private\\b.hpp(95) : warning C4702: secret' "
             "'/home/private/b.hpp:95:3: warning: private text'; exit 1"
         )
         self.assertEqual(result.returncode, 1)
-        expected = hashlib.sha256(b"a.cpp:42").hexdigest()[:16].encode()
+        expected = b",".join(sorted(hashlib.sha256(site).hexdigest()[:16].encode()
+                                    for site in (b"a.cpp:42", b"b.hpp:95")))
         self.assertEqual([f for f in result.stdout.split() if f.startswith(b"locations=")],
                          [b"locations=" + expected])
         for part in (b"home/", b"a.cpp", b"b.hpp", b":42", b"secret"):
