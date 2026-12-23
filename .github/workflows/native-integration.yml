@@ -64,7 +64,7 @@ jobs:
         uses: ./.github/actions/setup-godot
         with:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
-          version: 4.7.2
+          version: "4.8"
           templates: windows
       - name: Configure compiler GDExtension
         shell: bash
@@ -121,11 +121,16 @@ jobs:
           import json
           from pathlib import Path
 
-          source = Path("api/extension_api-4.7.json")
+          source = Path("api/extension_api-4.8.json")
           output = Path("build/ci-custom-double-input/extension_api.json")
           api = json.loads(source.read_text(encoding="utf-8"))
           api["header"]["version_build"] = "gdpp_ci_custom_double"
           api["header"]["precision"] = "double"
+          # A header-only change would leave the host method table unchanged.
+          api["classes"].append({
+              "name": "CustomSdkType", "inherits": "Object", "api_type": "core",
+              "is_refcounted": False, "is_instantiable": False,
+          })
           output.write_text(
               json.dumps(api, ensure_ascii=False, separators=(",", ":")),
               encoding="utf-8",
@@ -141,7 +146,7 @@ jobs:
             -DGDPP_BUILD_EXTENSION=ON \
             -DGDPP_GODOT_PRECISION=double \
             -DGDPP_CUSTOM_GDEXTENSION_API_FILE="$PWD/build/ci-custom-double-input/extension_api.json" \
-            -DGDPP_PACKAGE_GODOT_VERSIONS=4.7
+            -DGDPP_PACKAGE_GODOT_VERSIONS=4.8
       - name: Build the complete custom add-on
         run: >-
           cmake --build build/ci-custom-double
@@ -163,5 +168,5 @@ jobs:
             --addon build/ci-custom-double/custom-addon/addons/gdpp \
             --api build/ci-custom-double-input/extension_api.json \
             --version "$version" \
-            --godot-version 4.7 \
+            --godot-version 4.8 \
             --precision double

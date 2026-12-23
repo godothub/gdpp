@@ -3,6 +3,11 @@ name: Compiler core
 on:
   workflow_call:
     inputs:
+      roslyn_full:
+        description: Require native Roslyn compiler bootstrap and deterministic output parity
+        type: boolean
+        required: false
+        default: false
       source_ref:
         description: Private source revision to validate
         type: string
@@ -13,6 +18,11 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      roslyn_full:
+        description: Require native Roslyn compiler bootstrap and deterministic output parity
+        type: boolean
+        required: false
+        default: false
       source_ref:
         description: Private source revision to validate
         type: string
@@ -35,7 +45,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source:
+    name: Resolve source revision
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Check out public pipeline
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - id: source
+        uses: ./.github/actions/checkout-source
+        with:
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.GDPP_TOKEN }}
+
   test:
+    needs: source
     name: Core / ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -50,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - name: Initialize the MSVC x64 toolchain
         if: runner.os == 'Windows'
@@ -88,7 +116,130 @@ jobs:
       - name: Run compiler tests
         run: ctest --preset dev
 
+  managed-aot:
+    needs: source
+    name: Core / Godot C# and NuGet AOT
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    steps:
+      - name: Check out public pipeline
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/checkout-source
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          token: ${{ secrets.GDPP_TOKEN }}
+      - id: version
+        name: Read the configured compiler version
+        run: |
+          cmake --preset dev
+          major=$(sed -n 's/^CMAKE_PROJECT_VERSION_MAJOR:STATIC=//p' build/dev/CMakeCache.txt)
+          [[ "$major" =~ ^[0-9]+$ ]]
+          if (( major >= 3 )); then echo 'managed=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Install the .NET 10 SDK
+        if: steps.version.outputs.managed == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - id: godot
+        if: steps.version.outputs.managed == 'true'
+        uses: ./.github/actions/setup-godot
+        with:
+          source-root: ${{ env.GDPP_SOURCE_ROOT }}
+          version: "4.8"
+          edition: dotnet
+      - id: native_godot
+        if: steps.version.outputs.managed == 'true'
+        uses: ./.github/actions/setup-godot
+        with:
+          source-root: ${{ env.GDPP_SOURCE_ROOT }}
+          version: "4.8"
+          templates: host
+      - name: Test the compiler against Godot, Roslyn and a released NuGet package
+        if: steps.version.outputs.managed == 'true'
+        env:
+          EDITOR: ${{ steps.godot.outputs.executable }}
+          NATIVE_EDITOR: ${{ steps.native_godot.outputs.executable }}
+        run: |
+          cmake --preset managed-aot \
+            -DGDPP_GODOT_EXECUTABLE="$NATIVE_EDITOR" -DGDPP_TEST_GODOT_DOTNET_EXECUTABLE="$EDITOR" \
+            -DGDPP_TEST_GODOT_NUPKGS="$(dirname "$EDITOR")/GodotSharp/Tools/nupkgs" \
+            -DGDPP_TEST_DOTNET_EXECUTABLE="$(command -v dotnet)"
+          cmake --build --preset managed-aot --parallel
+          ctest --preset managed-aot --output-junit "$PWD/build/managed-aot/managed.xml"
+      - name: Compare managed graph reads with NativeAOT
+        if: steps.version.outputs.managed == 'true'
+        run: |
+          python3 tools/run_managed_comparison.py --gdpp build/managed-aot/bin/gdpp \
+            --cxx clang++ --enforce-graph-budget --output build/managed-aot/managed-graph.json
+      - name: Require a working native Roslyn compiler
+        if: steps.version.outputs.managed == 'true' && inputs.roslyn_full
+        run: cmake --build --preset managed-aot --target gdpp_roslyn_acceptance
+      - name: Record managed validation scope
+        if: always() && steps.version.outputs.managed == 'true'
+        env:
+          FULL_REQUESTED: ${{ inputs.roslyn_full }}
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib
+          import json
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path("build/managed-aot")
+          binary = root / "bin/gdpp"
+          sha = hashlib.sha256(binary.read_bytes()).hexdigest() if binary.exists() else ""
+          print("### Managed validation")
+          if sha:
+              print(f"- Compiler SHA-256 `{sha}`")
+          checks = []
+          junit = root / "managed.xml"
+          if junit.exists():
+              cases = ET.parse(junit).findall(".//testcase")
+              passed = sum(c.get("status") == "run" and c.find("failure") is None and
+                           c.find("error") is None and c.find("skipped") is None for c in cases)
+              print(f"- Managed tests passed {passed}/{len(cases)}")
+              checks.append(bool(cases) and passed == len(cases))
+          else:
+              print("- Managed tests — no result")
+              checks.append(False)
+          full = os.environ["FULL_REQUESTED"].lower() == "true"
+          for title, path, suite in (("Compiler fixtures", "test/roslyn-fixtures.json", "compiler"),
+                                    ("Runtime services", "test/runtime-fixtures.json", "runtime"),
+                                    ("Native compiler bootstrap", "test/roslyn-full.json", "all")):
+              bootstrap = suite == "all"
+              if bootstrap and not full:
+                  print(f"- {title} — not requested")
+                  continue
+              report = root / path
+              data = json.loads(report.read_text()) if report.is_file() else {}
+              complete = data.get("status") == "passed" and data.get("stage") == "complete"
+              matches = (sha and data.get("gdpp_sha256") == sha and data.get("suite") == suite
+                         and data.get("full_requested") is bootstrap)
+              checks.append(complete and matches)
+              status = data.get("status", "no result") if matches else "missing or mismatched evidence"
+              print(f"- {title} — {status}")
+          report = root / "managed-graph.json"
+          data = json.loads(report.read_text()) if report.is_file() else {}
+          if sha and data.get("sha256", {}).get("gdpp") == sha and data.get("medians"):
+              budget = data.get("graph_budget", [])
+              checks.append(data.get("schema") == 2 and len(budget) == 4 and
+                            all(row.get("persistent_regression") is False for row in budget))
+              print("\n|Read|Descendants|Extra root|CIL2CPP ns|NativeAOT ns|")
+              print("|:---|---:|:---:|---:|---:|")
+              for row in data["medians"]:
+                  print(f"|{row['read']}|{row['descendants']}|{row['extra_root']}|{row['cil2cpp_ns']}|{row['nativeaot_ns']}|")
+          else:
+              print("- Managed comparison — missing or mismatched evidence")
+              checks.append(False)
+          if not all(checks):
+              raise SystemExit("Managed validation is incomplete")
+          PYTHON
+
   ubsan:
+    needs: source
     name: Core / Ubuntu / undefined behavior
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -99,7 +250,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - name: Configure undefined-behavior instrumentation
         shell: bash
@@ -119,6 +270,7 @@ jobs:
         run: ctest --test-dir build/ci-ubsan --output-on-failure
 
   asan:
+    needs: source
     name: Core / Ubuntu / address safety
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -129,7 +281,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - name: Configure address-safety instrumentation
         shell: bash
@@ -149,6 +301,7 @@ jobs:
         run: ctest --test-dir build/ci-asan --output-on-failure
 
   frontend-fuzz:
+    needs: source
     name: Core / Ubuntu / frontend fuzz
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -159,7 +312,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - name: Configure coverage-guided frontend fuzzing
         run: |
@@ -188,6 +341,7 @@ jobs:
             -max_total_time=90 \
             -artifact_prefix=build/ci-frontend-fuzz/fuzz-artifacts/
   tsan:
+    needs: source
     name: Core / Ubuntu / thread safety
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -201,7 +355,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - name: Verify the thread-safety runtime
         shell: bash

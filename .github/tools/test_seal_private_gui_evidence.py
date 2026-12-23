@@ -185,7 +185,7 @@ class SealPrivateGuiEvidenceTest(unittest.TestCase):
             with self.subTest(context=context):
                 with self.assertRaises(sealer.ContractError):
                     sealer.canonical_context(context)
-        for version in ("4.4.1", "4.5.2", "4.6.3", "4.7.2"):
+        for version in ("4.4.1", "4.5.2", "4.6.3", "4.7.2", "4.8"):
             self.assertIn(version.encode(), sealer.canonical_context({**valid, "engine_version": version}))
 
     def test_paths_must_be_fixed_workroot_and_new_direct_json_child(self) -> None:

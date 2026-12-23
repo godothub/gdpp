@@ -90,9 +90,9 @@ class QualityFormattingTest(unittest.TestCase):
 
     def test_late_version_bump_checks_earlier_and_unchanged_sources(self) -> None:
         self.write("CMakeLists.txt", "project(gdpp\n    VERSION 2.0.8\n)\n")
-        self.write("include/existing.hpp")
+        self.write("src/gdpp/include/gdpp/existing.hpp")
         self.write("cmake/launcher.cpp")
-        self.write("include/gdextension_interface.h", "generated API\n")
+        self.write("src/gdhost/include/gdextension_interface.h", "generated API\n")
         self.write("third/vendor.cpp")
         self.commit("previous release")
         self.write("src/earlier.cpp")
@@ -108,12 +108,12 @@ class QualityFormattingTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [
             ["--version"],
-            ["--dry-run", "--Werror", "cmake/launcher.cpp", "include/existing.hpp", "src/earlier.cpp",
+            ["--dry-run", "--Werror", "cmake/launcher.cpp", "src/earlier.cpp", "src/gdpp/include/gdpp/existing.hpp",
              "test/new_contract.h"],
         ])
 
     def test_filename_boundaries_are_preserved(self) -> None:
-        paths = ["include/with space.hpp", "src/中文.cpp", "test/with\nnewline.h"]
+        paths = ["src/gdpp/include/gdpp/with space.hpp", "src/中文.cpp", "test/with\nnewline.h"]
         for path in paths:
             self.write(path)
         self.commit("tracked filenames")

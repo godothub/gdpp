@@ -41,7 +41,7 @@ on:
           - 4.5.2
           - 4.6.3
           - 4.7.2
-          - 4.8-dev3
+          - "4.8"
       private_diagnostics:
         description: Seal failed standalone GUI evidence for the fixed private recipient
         type: boolean
@@ -64,15 +64,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  editor-input:
-    if: ${{ inputs.target != 'project-corpus' }}
-    name: Editor input / ${{ matrix.version }}
+  source:
+    name: Resolve source revision
     runs-on: ubuntu-22.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'editor-input' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.4.1","4.5.2","4.6.3","4.7.2","4.8-dev3"]') }}
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -82,6 +79,27 @@ jobs:
         uses: ./.github/actions/checkout-source
         with:
           ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.GDPP_TOKEN }}
+
+  editor-input:
+    needs: source
+    if: ${{ inputs.target != 'project-corpus' }}
+    name: Editor input / ${{ matrix.version }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'editor-input' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.4.1","4.5.2","4.6.3","4.7.2","4.8"]') }}
+    steps:
+      - name: Check out public pipeline
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - id: source
+        uses: ./.github/actions/checkout-source
+        with:
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - id: godot
         uses: ./.github/actions/setup-godot
@@ -129,6 +147,7 @@ jobs:
           retention-days: 1
 
   engine:
+    needs: source
     if: ${{ inputs.target != 'project-corpus' && inputs.target != 'editor-input' }}
     name: Godot / ${{ matrix.version }}
     runs-on: ubuntu-22.04
@@ -136,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.4.1","4.5.2","4.6.3","4.7.2","4.8-dev3"]') }}
+        version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.4.1","4.5.2","4.6.3","4.7.2","4.8"]') }}
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -144,7 +163,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - id: godot
         uses: ./.github/actions/setup-godot
@@ -157,7 +176,7 @@ jobs:
         uses: ./.github/actions/setup-godot
         with:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
-          version: 4.7.2
+          version: "4.8"
           templates: none
       - name: Install editor display and wire-format oracle dependencies
         run: |
@@ -176,6 +195,13 @@ jobs:
           -DGDPP_ENABLE_EDITOR_GUI_TESTS=ON
       - name: Build compiler plugin and direct native targets
         run: cmake --build --preset plugin --parallel
+      - name: Require GDScript language parity with the matrix editor
+        id: language-parity
+        if: ${{ startsWith(matrix.version, '4.7') || startsWith(matrix.version, '4.8') }}
+        # Only a dedicated selection makes a missing CMake registration fail this gate.
+        run: >-
+          ctest --preset plugin --no-tests=error
+          -R '^gdpp\.compatibility\.language_parity$'
       - name: Run compiler and Godot integration tests
         # Ordinary EditorInterface Play intentionally remains the engine's own GUI launch.
         run: >-
@@ -196,7 +222,7 @@ jobs:
 
           "$GODOT" --headless --editor --path "$fixture" --import \
             2>&1 | tee "$output/gdpp-attached-import.log"
-          if [[ "$GODOT_VERSION" == 4.7.* ]]; then
+          if [[ "$GODOT_VERSION" == 4.7.* || "$GODOT_VERSION" == 4.8 ]]; then
             timeout 30s "$GODOT" --headless --path "$fixture" \
               --script res://runtime_fault_oracle.gd \
               2>&1 | tee "$output/gdpp-attached-fault-source.log"
@@ -249,7 +275,7 @@ jobs:
             "$output/gdpp-attached-await-default-aot.log"
           grep -q '^GDPP_COROUTINE_ACCESSOR_AOT_RUNTIME_OK$' \
             "$output/gdpp-attached-accessor-aot.log"
-          if [[ "$GODOT_VERSION" == 4.7.* ]]; then
+          if [[ "$GODOT_VERSION" == 4.7.* || "$GODOT_VERSION" == 4.8 ]]; then
             source_fault="$(grep '^GDPP_FAULT_MATRIX=' \
               "$output/gdpp-attached-fault-source.log" | tail -n 1)"
             aot_fault="$(grep '^GDPP_FAULT_MATRIX=' \
@@ -391,7 +417,7 @@ jobs:
           output=example/addons/gdpp/build/export
           sdk=example/addons/gdpp/sdk/lib/linux/x86_64
           test "$(find "$sdk" -maxdepth 1 -type f -name '*.a' | wc -l)" -eq 1
-          grep -q '^engine_range 4.4-4.7$' "$sdk/sdk.manifest"
+          grep -q '^engine_range 4.4-4.8$' "$sdk/sdk.manifest"
           "$GODOT" --headless --editor --path example \
             --export-debug 'Linux x86_64' \
             "$GDPP_SOURCE_ROOT/$output/debug/gdpp-runtime-debug.x86_64" \
@@ -423,28 +449,49 @@ jobs:
           GODOT: ${{ steps.godot.outputs.executable }}
         run: |
           set -euo pipefail
-          for performance_mode in native bridge; do
-            output="$GDPP_SOURCE_ROOT/build/ci/performance/$performance_mode"
-            bridge_options=()
-            if [ "$performance_mode" = bridge ]; then
-              bridge_options=(--ordinary-addon-bridge)
-            fi
-            python3 tools/run_performance_gate.py \
-              --source-root "$GDPP_SOURCE_ROOT" \
+          parent="$GDPP_SOURCE_ROOT/build/ci/performance-parent"
+          python3 tools/prepare_performance_reference.py
+          if [[ -d "$parent" ]]; then
+            (
+              cd "$parent"
+              cmake --preset plugin -DCMAKE_BUILD_TYPE=Release \
+                -DGDPP_GODOT_EXECUTABLE="$GODOT" \
+                -DGDPP_BUILD_PERFORMANCE_BASELINE=ON
+              cmake --build --preset plugin --parallel --target gdpp_addon gdpp_performance_native_baseline
+            )
+          fi
+          run_performance_case() {
+            local root="$1"
+            local output="$root/build/ci/performance/$performance_mode"
+            shift
+            python3 "$root/tools/run_performance_gate.py" \
+              --source-root "$root" \
               --godot "$GODOT" \
-              --project "$GDPP_SOURCE_ROOT/example" \
+              --project "$root/example" \
               --gds-preset 'Linux GDScript Baseline' \
               --aot-preset 'Linux x86_64' \
               --output-directory "$output" \
               --gds-output "$output/baseline/GDScript.x86_64" \
               --aot-output "$output/aot/AOT.x86_64" \
               --cpp-baseline \
-                "$GDPP_SOURCE_ROOT/build/plugin/bin/gdpp_performance_native_baseline" \
+                "$root/build/plugin/bin/gdpp_performance_native_baseline" \
               --report "$output/runtime-matrix.json" \
               --repeats 5 \
               --samples 9 \
               --iterations 100000 \
-              "${bridge_options[@]}"
+              "${bridge_options[@]}" "$@"
+          }
+          for performance_mode in native bridge; do
+            bridge_options=()
+            if [[ "$performance_mode" = bridge ]]; then
+              bridge_options=(--ordinary-addon-bridge)
+            fi
+            history_options=()
+            if [[ -d "$parent" ]]; then
+              run_performance_case "$parent"
+              history_options=(--reference-report "$parent/build/ci/performance/$performance_mode/runtime-matrix.json")
+            fi
+            run_performance_case "$GDPP_SOURCE_ROOT" "${history_options[@]}"
           done
           python3 tools/verify_export_immutability.py verify \
             --project example --state build/ci/example-extension-state.json
@@ -461,7 +508,8 @@ jobs:
             --output-directory build/ci/sdk-export-failure \
             --immutability-state build/ci/example-extension-state.json
   project-corpus:
-    if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' }}
+    needs: source
+    if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}
     name: Project and parser corpora
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -472,15 +520,15 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - name: Verify the latest supported Godot stable frontend pin
         run: >-
           python3 tools/update_godot_frontend.py
-          --manifest test/compatibility/godot_parser_4_7.json
-          --snapshot test/compatibility/godot_frontend_4_7.json
-          --language-features src/frontend/language_features.cpp
-          --unicode-table include/gdpp/core/unicode_identifier_ranges.inc
+          --manifest test/compatibility/godot_parser_4_8.json
+          --snapshot test/compatibility/godot_frontend_4_8.json
+          --language-features src/gds2cil/src/frontend/language_features.cpp
+          --unicode-table src/gdpp/include/gdpp/core/unicode_identifier_ranges.inc
           --build-root build
           --output build/godot-frontend-update
           --check-only
@@ -488,12 +536,63 @@ jobs:
         run: cmake --preset dev -DGDPP_ENABLE_COMPATIBILITY_CORPUS_TESTS=ON
       - name: Build compiler
         run: cmake --build --preset dev --parallel
+      - name: Exercise the frontend audit checks
+        run: ctest --preset dev --verbose --no-tests=error -R '^gdpp\.godot_frontend\.audit$'
+      - name: Compare the compiler and pinned Godot frontend sources
+        run: ctest --preset dev --verbose --no-tests=error -R '^gdpp\.compatibility\.frontend_snapshot$'
       - name: Compile current project and parser corpora
         run: >-
-          ctest --preset dev --verbose --output-on-failure
-          -R '^gdpp\.compatibility\.'
+          ctest --preset dev --verbose --output-on-failure --no-tests=error
+          -R '^gdpp\.compatibility\.' -E '^gdpp\.compatibility\.frontend_snapshot$'
+
+  official-demo-projects:
+    needs: source
+    if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}
+    name: All official demo projects / Godot 4.8
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out public pipeline
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/checkout-source
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          token: ${{ secrets.GDPP_TOKEN }}
+      - name: Install the .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - id: godot
+        uses: ./.github/actions/setup-godot
+        with:
+          source-root: ${{ env.GDPP_SOURCE_ROOT }}
+          version: "4.8"
+          edition: dotnet
+      - name: Build the Release compiler and editor add-on
+        run: |
+          cmake --preset plugin -DCMAKE_BUILD_TYPE=Release -DGDPP_BUILD_TESTS=OFF
+          cmake --build --preset plugin --target gdpp gdpp_addon --parallel
+      - name: Fetch every tracked project at the pinned revision
+        run: >-
+          python3 tools/fetch_compatibility_corpus.py
+          --manifest test/compatibility/official_projects.json
+          --build-root build --destination build/official-demos --all-projects
+      - name: Compile every official project and validate the generated C++
+        env:
+          GODOT_DOTNET: ${{ steps.godot.outputs.executable }}
+        run: >-
+          python3 tools/run_compatibility_corpus.py
+          --manifest test/compatibility/official_projects.json
+          --corpus build/official-demos --all-projects --output build/official-results
+          --compiler build/plugin/bin/gdpp --cxx-compiler g++ --compiler-id GNU --sdk-root .
+          --godot "$GODOT_DOTNET" --addon example/addons/gdpp --target-godot 4.8
+          --project-timeout 420
+
   official-runtime-semantics:
-    if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.7.2' }}
+    needs: source
+    if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}
     name: Official GDScript runtime semantics
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -504,13 +603,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - id: godot
         uses: ./.github/actions/setup-godot
         with:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
-          version: 4.7.2
+          version: "4.8"
           templates: linux
       - name: Configure the official runtime differential
         shell: bash
@@ -523,12 +622,17 @@ jobs:
         run: cmake --build --preset plugin --parallel
       - name: Run every directly runnable official GDScript case
         run: >-
-          ctest --preset plugin --verbose --output-on-failure
-          -R '^gdpp\.compatibility\.(fetch_parser_4_7|official_runtime_features)$'
+          ctest --preset plugin --verbose --output-on-failure --no-tests=error
+          -R '^gdpp\.compatibility\.official_runtime_features$'
+      - name: Compare GDScript and AOT reflection in the same Release template
+        run: >-
+          ctest --preset plugin --verbose --output-on-failure --no-tests=error
+          -R '^gdpp\.compatibility\.official_runtime_release_reflection$'
 
   external-release-performance:
-    if: ${{ inputs.target == 'all' || inputs.target == '4.7.2' }}
-    name: External Release performance / Godot 4.7.2
+    needs: source
+    if: ${{ inputs.target == 'all' || inputs.target == '4.8' }}
+    name: External Release performance / Godot 4.8
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -538,13 +642,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - id: godot
         uses: ./.github/actions/setup-godot
         with:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
-          version: 4.7.2
+          version: "4.8"
           templates: macos
       - name: Build the macOS editor add-on and universal Release SDK
         shell: bash
@@ -565,7 +669,51 @@ jobs:
           --output build/external-performance/evidence
           --host macos
           --samples 3
+  managed-projects:
+    needs: source
+    if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}
+    name: C# Godot projects / CIL and native execution
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out public pipeline
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/checkout-source
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          token: ${{ secrets.GDPP_TOKEN }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the translator and CIL decoder once
+        run: |
+          cmake --preset dev -DCMAKE_BUILD_TYPE=Release
+          cmake --build --preset dev --parallel --target gdpp gdpp_cil_corpus
+      - name: Build pinned upstream assemblies and compare native results
+        env:
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          set -euo pipefail
+          failed=0
+          for manifest in test/compatibility/managed/*.json; do
+            id=$(basename "$manifest" .json)
+            echo "::group::$id"
+            corpus="build/managed-projects/$id"
+            if ! python3 tools/fetch_compatibility_corpus.py --manifest "$manifest" \
+                 --destination "$corpus" --build-root build ||
+               ! python3 test/managed_corpus.py --manifest "$manifest" --corpus "$corpus" \
+                 --gdpp build/dev/bin/gdpp --decoder build/dev/bin/gdpp_cil_corpus \
+                 --cxx g++ --output "build/managed-evidence/$id"; then
+              echo "::error::Managed project failed for $id"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
   external-projects:
+    needs: source
     if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' }}
     name: External project / ${{ matrix.name }}
     runs-on: ubuntu-22.04
@@ -577,18 +725,18 @@ jobs:
           - name: Konado
             id: konado
             manifest: test/compatibility/konado.json
-            supplemental_engine: 4.7.2
+            supplemental_engine: "4.8"
           - name: Pixelorama
             id: pixelorama
             manifest: test/compatibility/pixelorama.json
-            supplemental_engine: 4.7.2
+            supplemental_engine: "4.8"
           - name: Open RPG
             id: open-rpg
             manifest: test/compatibility/open_rpg.json
           - name: Source of Mana
             id: source-of-mana
             manifest: test/compatibility/source_of_mana.json
-            supplemental_engine: 4.7.2
+            supplemental_engine: "4.8"
           - name: Terrain3D
             id: terrain3d
             manifest: test/compatibility/terrain3d.json
@@ -601,7 +749,7 @@ jobs:
           - name: Dialogue Manager
             id: dialogue-manager
             manifest: test/compatibility/dialogue_manager.json
-            supplemental_engine: 4.7.2
+            supplemental_engine: "4.8"
           - name: Phantom Camera
             id: phantom-camera
             manifest: test/compatibility/phantom_camera.json
@@ -612,7 +760,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-source
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
       - id: contract
         name: Read the upstream project's declared Godot contract
@@ -634,6 +782,12 @@ jobs:
           print(f"engine={engine}")
           print(f"edition={manifest_edition(manifest)}")
           PY
+      - name: Install the Godot and managed corpus SDKs
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - id: godot
         uses: ./.github/actions/setup-godot
         with:
@@ -661,6 +815,14 @@ jobs:
           --manifest ${{ matrix.manifest }}
           --destination build/external-projects/${{ matrix.id }}
           --build-root build
+      - name: Verify tracked C# projects before Godot import
+        run: >-
+          python3 test/managed_corpus.py
+          --manifest ${{ matrix.manifest }}
+          --corpus build/external-projects/${{ matrix.id }}
+          --gdpp build/plugin/bin/gdpp
+          --decoder build/plugin/bin/gdpp_cil_corpus
+          --output build/managed-evidence/${{ matrix.id }}
       - name: Import, AOT build, export, audit and launch
         run: >-
           python3 tools/run_external_project_e2e.py
@@ -675,7 +837,7 @@ jobs:
           --mode primary
       - id: supplemental_godot
         name: Install the supplemental Godot patch
-        if: ${{ success() && matrix.supplemental_engine == '4.7.2' }}
+        if: ${{ success() && matrix.supplemental_engine == '4.8' }}
         uses: ./.github/actions/setup-godot
         with:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
@@ -683,7 +845,7 @@ jobs:
           templates: linux
           edition: ${{ steps.contract.outputs.edition }}
       - name: Rebuild the installed add-on for the supplemental Godot patch
-        if: ${{ success() && matrix.supplemental_engine == '4.7.2' }}
+        if: ${{ success() && matrix.supplemental_engine == '4.8' }}
         shell: bash
         run: >-
           cmake --preset plugin
@@ -691,7 +853,7 @@ jobs:
           &&
           cmake --build --preset plugin --parallel
       - name: Run the source-identical supplemental complete-project lifecycle
-        if: ${{ success() && matrix.supplemental_engine == '4.7.2' }}
+        if: ${{ success() && matrix.supplemental_engine == '4.8' }}
         run: >-
           python3 tools/run_external_project_e2e.py
           --manifest ${{ matrix.manifest }}

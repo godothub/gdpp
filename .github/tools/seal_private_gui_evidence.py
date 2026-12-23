@@ -28,7 +28,7 @@ SCHEMA = "gdpp-private-gui-evidence-v1"
 RECIPIENT_PUBLIC_KEY = bytes.fromhex(
     "6ab76180605e4563aa574b4b7f662291bbb6999c09fdb8ae5af7d58d71697660"
 )
-ENGINE_VERSIONS = frozenset({"4.4.1", "4.5.2", "4.6.3", "4.7.2"})
+ENGINE_VERSIONS = frozenset({"4.4.1", "4.5.2", "4.6.3", "4.7.2", "4.8"})
 MAX_RAW_BYTES = 48 * 1024
 PADDED_BYTES = 64 * 1024
 FILE_NAMES = ("editor.log", "validation.json")

@@ -6,7 +6,7 @@ inputs:
     description: Absolute path to the checked-out private GDPP source.
     required: true
   version:
-    description: Exact Godot version, for example 4.5.2 or 4.8-dev3.
+    description: Exact Godot version, for example 4.5.2 or 4.8.
     required: true
   templates:
     description: "Export templates to install: none, host, linux, macos, windows, android, or web."
@@ -55,10 +55,14 @@ runs:
             fi
             ;;
           macOS)
+            arch=universal
+            if [[ "$release" =~ ^4\.([0-9]+) && "${BASH_REMATCH[1]}" -ge 8 ]]; then
+              arch="$(uname -m)"
+            fi
             if [[ "$GODOT_EDITION" == "dotnet" ]]; then
-              editor_archive="Godot_v${release}_mono_macos.universal.zip"
+              editor_archive="Godot_v${release}_mono_macos.${arch}.zip"
             else
-              editor_archive="Godot_v${release}_macos.universal.zip"
+              editor_archive="Godot_v${release}_macos.${arch}.zip"
             fi
             ;;
           Windows)

@@ -53,6 +53,85 @@ def require_private_source_contract(name: str, workflow: dict[str, Any]) -> None
         fail(f"{name} must require GDPP_TOKEN")
 
 
+def require_single_revision(name: str, workflow: dict[str, Any]) -> None:
+    """A moving input branch must be resolved once before starting the matrix."""
+    jobs = workflow["jobs"]
+    if jobs.get("source", {}).get("outputs", {}).get("sha") != "${{ steps.source.outputs.sha }}":
+        fail(f"{name} must publish the revision resolved by checkout-source")
+    for key, job in jobs.items():
+        steps = [s for s in job.get("steps", []) if s.get("uses") == "./.github/actions/checkout-source"]
+        if len(steps) != 1 or "if" in steps[0] or steps[0].get("continue-on-error"):
+            fail(f"{name}:{key} must authenticate one source checkout")
+        if key == "source":
+            if steps[0].get("id") != "source":
+                fail(f"{name} must use the authenticated source output")
+            ref = "${{ inputs.source_ref }}"
+        else:
+            if "source" not in needs(job):
+                fail(f"{name}:{key} does not wait for source resolution")
+            ref = "${{ needs.source.outputs.sha }}"
+        if steps[0].get("with", {}).get("ref") != ref:
+            fail(f"{name}:{key} can check out a different source revision")
+
+
+def required_command(job: dict[str, Any], tool: str, selector: str) -> list[str]:
+    commands = []
+    for step in job.get("steps", []):
+        if "if" in step or step.get("continue-on-error"):
+            continue
+        for line in step.get("run", "").replace("\\\n", " ").splitlines():
+            if not line.strip().startswith(tool + " "):
+                continue
+            args = shlex.split(line)
+            selected = (("-R", selector) in zip(args, args[1:])
+                        if tool == "ctest" else args[1:2] == [selector])
+            if selected and not {"&&", "||", ";", "|"} & set(args):
+                commands.append(args)
+    if len(commands) != 1:
+        fail(f"{job.get('name', 'job')} must run one mandatory {tool} {selector} check")
+    return commands[0]
+
+
+def require_godot_corpora(jobs: dict[str, Any], preflight: dict[str, Any]) -> None:
+    for name in ("project-corpus", "official-demo-projects", "official-runtime-semantics"):
+        job = jobs.get(name, {})
+        if job.get("continue-on-error") or job.get("if") != (
+            "${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}"
+        ):
+            fail(f"{name} must run on the full, project-corpus and 4.8 gates")
+
+    corpus = jobs["project-corpus"]
+    expected_pin = {
+        "--manifest": "test/compatibility/godot_parser_4_8.json",
+        "--snapshot": "test/compatibility/godot_frontend_4_8.json",
+        "--language-features": "src/gds2cil/src/frontend/language_features.cpp",
+        "--unicode-table": "src/gdpp/include/gdpp/core/unicode_identifier_ranges.inc",
+        "--build-root": "build",
+        "--output": "build/godot-frontend-update",
+    }
+    for job in (preflight, corpus):
+        command = required_command(job, "python3", "tools/update_godot_frontend.py")
+        args = command[2:-1]
+        if (command[1] != "tools/update_godot_frontend.py" or command[-1] != "--check-only"
+                or len(args) != 2 * len(expected_pin)
+                or dict(zip(args[::2], args[1::2])) != expected_pin):
+            fail("Release and compatibility must verify the same Godot 4.8 frontend pin")
+    for job, selector in (
+        (corpus, r"^gdpp\.godot_frontend\.audit$"),
+        (corpus, r"^gdpp\.compatibility\.frontend_snapshot$"),
+        (jobs["official-runtime-semantics"], r"^gdpp\.compatibility\.official_runtime_features$"),
+        (jobs["official-runtime-semantics"], r"^gdpp\.compatibility\.official_runtime_release_reflection$"),
+    ):
+        command = required_command(job, "ctest", selector)
+        if "--no-tests=error" not in command:
+            fail(f"CTest must run the mandatory {selector} test explicitly")
+    demos = jobs["official-demo-projects"]
+    for operation in ("fetch", "run"):
+        command = required_command(demos, "python3", f"tools/{operation}_compatibility_corpus.py")
+        if "--all-projects" not in command or "test/compatibility/official_projects.json" not in command:
+            fail("Official demo coverage must fetch and compile the complete pinned corpus")
+
+
 def require_elf_profile_gate(step: dict[str, Any], profile: str, platform: str,
                              architecture: str, library: str) -> None:
     if "if" in step or step.get("continue-on-error"):
@@ -138,7 +217,7 @@ def main() -> int:
         fail("native integration must exercise the private output boundary on every host")
 
     quality_source = (WORKFLOW_ROOT / "quality.yml").read_text(encoding="utf-8")
-    if "git ls-files -z -- include src test cmake" not in quality_source:
+    if "git ls-files -z -- src test cmake" not in quality_source:
         fail("quality formatting must inspect every tracked authored C++ source")
     if "git diff" in quality_source or "git log" in quality_source:
         fail("quality formatting cannot depend on release commit ordering")
@@ -155,6 +234,9 @@ def main() -> int:
     ):
         if test_tool not in quality_source:
             fail(f"quality.yml must validate {test_tool}")
+
+    for name in ("core.yml", "godot-compatibility.yml"):
+        require_single_revision(name, workflows[name])
 
     tsan = workflows["core.yml"]["jobs"]["tsan"]
     if tsan.get("env", {}).get("CXX") != "g++-12":
@@ -184,11 +266,21 @@ def main() -> int:
             or fast_gui.get("strategy", {}).get("fail-fast") is not False):
         fail("Godot editor input must have an independent mandatory fast GUI gate")
     fast_matrix = fast_gui.get("strategy", {}).get("matrix", {}).get("version", "")
-    if any(version not in fast_matrix for version in ("4.4.1", "4.5.2", "4.6.3", "4.7.2", "4.8-dev3")):
+    if any(version not in fast_matrix for version in ("4.4.1", "4.5.2", "4.6.3", "4.7.2", "4.8")):
         fail("The fast GUI gate must cover all supported Godot versions")
-    engine_matrix = compatibility["jobs"]["engine"]["strategy"]["matrix"]["version"]
-    if "4.8-dev3" not in engine_matrix:
-        fail("Godot compatibility must export and run the pinned 4.8 development build")
+    engine = compatibility["jobs"]["engine"]
+    performance = [step["run"] for step in engine["steps"]
+                   if "tools/run_performance_gate.py" in step.get("run", "")]
+    if len(performance) != 1 or any(item not in performance[0] for item in (
+            "python3 tools/prepare_performance_reference.py", "for performance_mode in native bridge",
+            'run_performance_case "$parent"', '--reference-report "$parent/',
+            'run_performance_case "$GDPP_SOURCE_ROOT" "${history_options[@]}"')):
+        fail("The engine gate requires same-runner performance history in both runtime modes")
+    engine_matrix = engine["strategy"]["matrix"]["version"]
+    if (engine.get("continue-on-error") or engine.get("if") != (
+            "${{ inputs.target != 'project-corpus' && inputs.target != 'editor-input' }}")
+            or any(f'"{version}"' not in engine_matrix for version in ("4.7.2", "4.8"))):
+        fail("Godot compatibility must run the 4.7 and 4.8 engine gates")
     fast_steps = [step for step in fast_gui.get("steps", [])
                   if "test/editor_progress_input_test.py" in step.get("run", "")]
     if len(fast_steps) != 1:
@@ -227,14 +319,27 @@ def main() -> int:
             "--output", "build/ci/editor-progress-input/sealed-private-gui-evidence.json"]:
         fail("The private GUI sealer must bind the fixed fixture and immutable CI identity")
 
-    engine_steps = compatibility["jobs"]["engine"]["steps"]
+    engine_steps = engine["steps"]
+    parity_steps = [
+        (index, step) for index, step in enumerate(engine_steps)
+        if step.get("id") == "language-parity"
+    ]
+    if len(parity_steps) != 1:
+        fail("Godot compatibility must require GDScript language parity explicitly")
+    parity_index, parity = parity_steps[0]
+    if (parity.get("continue-on-error") or parity.get("if") != (
+            "${{ startsWith(matrix.version, '4.7') || startsWith(matrix.version, '4.8') }}")
+            or shlex.split(parity.get("run", "")) != [
+                "ctest", "--preset", "plugin", "--no-tests=error",
+                "-R", r"^gdpp\.compatibility\.language_parity$"]):
+        fail("The 4.7 and 4.8 language parity gate must fail on missing or failing tests")
     display_install = [
         index for index, step in enumerate(engine_steps)
         if all(package in step.get("run", "") for package in ("protobuf-compiler", "xvfb", "xauth"))
     ]
     lifecycle_steps = [
         (index, step) for index, step in enumerate(engine_steps)
-        if "ctest --preset plugin" in step.get("run", "")
+        if index != parity_index and "ctest --preset plugin" in step.get("run", "")
     ]
     if len(display_install) != 1 or len(lifecycle_steps) != 1:
         fail("Godot compatibility must install a virtual display for its full lifecycle suite")
@@ -254,6 +359,8 @@ def main() -> int:
     if len(gui_configurations) != 1:
         fail("Godot compatibility must configure its editor GUI input tests")
     gui_index, gui_configuration = gui_configurations[0]
+    if not gui_index < parity_index < lifecycle_index:
+        fail("Run language parity after configuring the matrix editor and before the full suite")
     gui_flags = [argument for argument in shlex.split(gui_configuration.get("run", ""))
                  if argument.startswith("-DGDPP_ENABLE_EDITOR_GUI_TESTS")]
     if (gui_flags != ["-DGDPP_ENABLE_EDITOR_GUI_TESTS=ON"] or gui_index >= lifecycle_index
@@ -509,12 +616,7 @@ def main() -> int:
         source_validation.get("run", "")
     ):
         fail("release preflight must require an exact 40-character private source SHA")
-    preflight_steps = release_jobs["preflight"].get("steps", [])
-    if not any(
-        step.get("name") == "Verify the latest supported Godot stable frontend pin"
-        for step in preflight_steps
-    ):
-        fail("release preflight must reject a stale supported Godot frontend pin")
+    require_godot_corpora(compatibility["jobs"], release_jobs["preflight"])
 
     parallel = {
         "quality-gate": "quality.yml",
@@ -616,6 +718,22 @@ def main() -> int:
             fail(f"{name} must check out private source")
 
     compatibility_jobs = workflows["godot-compatibility.yml"]["jobs"]
+    managed = compatibility_jobs["managed-projects"]
+    managed_commands = "\n".join(step.get("run", "") for step in managed["steps"])
+    for check in (
+        "test/compatibility/managed/*.json",
+        "tools/fetch_compatibility_corpus.py",
+        "test/managed_corpus.py",
+        "--target gdpp gdpp_cil_corpus",
+        "--decoder build/dev/bin/gdpp_cil_corpus",
+        '"$failed"',
+    ):
+        if check not in managed_commands:
+            fail(f"the managed project corpus must retain {check}")
+    if managed.get("continue-on-error") or any(
+        step.get("continue-on-error") for step in managed["steps"]
+    ):
+        fail("managed project corpus failures must fail the workflow")
     performance_steps = compatibility_jobs["external-release-performance"]["steps"]
     performance_build = next(
         (
@@ -639,17 +757,38 @@ def main() -> int:
         if entry.get("supplemental_engine") is not None
     }
     expected_supplemental_projects = {
-        "konado": "4.7.2",
-        "pixelorama": "4.7.2",
-        "source-of-mana": "4.7.2",
-        "dialogue-manager": "4.7.2",
+        "konado": "4.8",
+        "pixelorama": "4.8",
+        "source-of-mana": "4.8",
+        "dialogue-manager": "4.8",
     }
     if supplemental_projects != expected_supplemental_projects:
         fail(
             "the external-project matrix must supplement every declared 4.7 project "
-            "with Godot 4.7.2"
+            "with Godot 4.8"
         )
     external_steps = external_projects["steps"]
+    for job, expected in ((external_projects, {"8.0.x", "10.0.x"}), (managed, {"10.0.x"})):
+        installed = {
+            version
+            for step in job["steps"]
+            if step.get("uses", "").startswith("actions/setup-dotnet@") and not step.get("if")
+            for version in step.get("with", {}).get("dotnet-version", "").split()
+        }
+        if not expected.issubset(installed):
+            fail(f"managed project tests must install the required SDKs {sorted(expected)}")
+    source_checks = [
+        index for index, step in enumerate(external_steps)
+        if "test/managed_corpus.py" in step.get("run", "")
+        and "--decoder build/plugin/bin/gdpp_cil_corpus" in step["run"]
+        and not step.get("if") and not step.get("continue-on-error")
+    ]
+    lifecycle = [
+        index for index, step in enumerate(external_steps)
+        if "tools/run_external_project_e2e.py" in step.get("run", "")
+    ]
+    if len(source_checks) != 1 or not lifecycle or source_checks[0] >= min(lifecycle):
+        fail("external projects must check every tracked Godot SDK project before import")
     steps_by_name = {
         step.get("name"): step for step in external_steps if step.get("name")
     }
@@ -693,7 +832,7 @@ def main() -> int:
         fail("the supplemental Godot patch cannot be installed before the primary lifecycle")
     supplemental_options = supplemental_setup.get("with", {})
     expected_supplemental_condition = (
-        "${{ success() && matrix.supplemental_engine == '4.7.2' }}"
+        "${{ success() && matrix.supplemental_engine == '4.8' }}"
     )
     for step in (supplemental_setup, supplemental_rebuild, supplemental_step):
         if step.get("if") != expected_supplemental_condition:
