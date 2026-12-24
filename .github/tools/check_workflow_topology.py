@@ -277,7 +277,7 @@ def main() -> int:
                    if "tools/run_performance_gate.py" in step.get("run", "")]
     if len(performance) != 1 or any(item not in performance[0] for item in (
             "python3 tools/prepare_performance_reference.py", "for performance_mode in native bridge",
-            'run_performance_case "$parent"', '--reference-report "$parent/',
+            'run_performance_case "$parent" --record-reference', '--reference-report "$parent/',
             'run_performance_case "$GDPP_SOURCE_ROOT" "${history_options[@]}"')):
         fail("The engine gate requires same-runner performance history in both runtime modes")
     engine_matrix = engine["strategy"]["matrix"]["version"]

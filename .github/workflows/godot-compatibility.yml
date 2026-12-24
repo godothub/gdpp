@@ -362,9 +362,10 @@ jobs:
             if [[ "$performance_mode" = bridge ]]; then
               bridge_options=(--ordinary-addon-bridge)
             fi
-            history_options=()
+            # The first 3.x revision can only establish the reference.
+            history_options=(--record-reference)
             if [[ -d "$parent" ]]; then
-              run_performance_case "$parent"
+              run_performance_case "$parent" --record-reference
               history_options=(--reference-report "$parent/build/ci/performance/$performance_mode/runtime-matrix.json")
             fi
             run_performance_case "$GDPP_SOURCE_ROOT" "${history_options[@]}"
