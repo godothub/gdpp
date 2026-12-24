@@ -4,17 +4,11 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
 
-
-TOOL = Path(__file__).with_name("publish_release_transaction.py")
-SPEC = importlib.util.spec_from_file_location("gdpp_publish_release", TOOL)
-assert SPEC is not None and SPEC.loader is not None
-release_transaction = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(release_transaction)
+import publish_release_transaction as release_transaction
 
 VERSION = "2.0.5"
 SOURCE_SHA = "1" * 40

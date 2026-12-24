@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
-
-TOOL = Path(__file__).with_name("component_artifact.py")
-SPEC = importlib.util.spec_from_file_location("gdpp_component_artifact", TOOL)
-assert SPEC is not None and SPEC.loader is not None
-component_artifact = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(component_artifact)
+import component_artifact
 
 SOURCE_SHA = "1" * 40
 ARTIFACT_NAME = "gdpp-host-linux-x64-" + SOURCE_SHA

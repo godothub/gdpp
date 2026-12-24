@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,6 +14,8 @@ import sys
 import tempfile
 import unittest
 import zlib
+
+import verify_elf_profile
 
 
 def executable(name: str) -> str | None:
@@ -34,13 +35,6 @@ class ElfProfileTest(unittest.TestCase):
             if os.environ.get("GITHUB_ACTIONS") == "true" and sys.platform.startswith("linux"):
                 raise RuntimeError(reason)
             raise unittest.SkipTest(reason)
-        spec = importlib.util.spec_from_file_location(
-            "gdpp_verify_elf_profile", Path(__file__).with_name("verify_elf_profile.py")
-        )
-        assert spec and spec.loader
-        cls.module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = cls.module
-        spec.loader.exec_module(cls.module)
         cls.temporary = tempfile.TemporaryDirectory(prefix="gdpp-real-elf-")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.fixtures = Path(cls.temporary.name)
@@ -99,7 +93,7 @@ class ElfProfileTest(unittest.TestCase):
         return output
 
     def verify(self, library: Path, profile: str, *, architecture: str = "x86_64", platform: str = "linux") -> dict:
-        return self.module.verify(library, self.receipt(library, profile, architecture, platform),
+        return verify_elf_profile.verify(library, self.receipt(library, profile, architecture, platform),
                                   profile, architecture, platform)
 
     def assert_profile(self, library: Path, profile: str, *, architecture: str = "x86_64", platform: str = "linux") -> None:
@@ -129,7 +123,7 @@ class ElfProfileTest(unittest.TestCase):
                 library = self.debug if actual == "debug" else self.release
                 receipt = self.receipt(library, actual)
                 with self.assertRaises(ValueError):
-                    self.module.verify(library, receipt, requested, "x86_64")
+                    verify_elf_profile.verify(library, receipt, requested, "x86_64")
 
     def test_strip_debug_only_satisfies_neither_debug_nor_stripped_profiles(self) -> None:
         for profile in ("debug", "release", "profile"):
@@ -161,11 +155,11 @@ class ElfProfileTest(unittest.TestCase):
                 if schema.endswith(" 1"):
                     del data["project_data_directory"]
                 path.write_text(json.dumps(data))
-                self.module.verify(self.debug, path, "debug", "x86_64")
+                verify_elf_profile.verify(self.debug, path, "debug", "x86_64")
                 data["execution"]["artifact_content_sha256"] = "0" * 64
                 path.write_text(json.dumps(data))
                 with self.assertRaisesRegex(ValueError, "artifact_digest"):
-                    self.module.verify(self.debug, path, "debug", "x86_64")
+                    verify_elf_profile.verify(self.debug, path, "debug", "x86_64")
 
     def test_receipt_rejects_wrong_hash_basename_absolute_path_profile_platform_and_schema(self) -> None:
         changes = [
@@ -184,7 +178,7 @@ class ElfProfileTest(unittest.TestCase):
                 (data[section] if section else data)[key] = value
                 path.write_text(json.dumps(data))
                 with self.assertRaises(ValueError):
-                    self.module.verify(self.debug, path, "debug", "x86_64")
+                    verify_elf_profile.verify(self.debug, path, "debug", "x86_64")
 
     def test_receipt_requires_output_path_and_artifact_digest(self) -> None:
         for section, key in (("plan", "output_library"), ("execution", "artifact_content_sha256")):
@@ -194,13 +188,13 @@ class ElfProfileTest(unittest.TestCase):
                 del data[section][key]
                 path.write_text(json.dumps(data))
                 with self.assertRaises(ValueError):
-                    self.module.verify(self.debug, path, "debug", "x86_64")
+                    verify_elf_profile.verify(self.debug, path, "debug", "x86_64")
 
     def test_packaging_relocation_preserves_bound_basename_and_content(self) -> None:
         receipt = self.receipt(self.debug, "debug")
         relocated = self.root / self.debug.name
         shutil.copyfile(self.debug, relocated)
-        result = self.module.verify(relocated, receipt, "debug", "x86_64")
+        result = verify_elf_profile.verify(relocated, receipt, "debug", "x86_64")
         self.assertEqual(result["profile"], "debug")
 
     def test_receipt_cannot_override_real_elf_architecture(self) -> None:
