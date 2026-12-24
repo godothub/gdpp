@@ -74,7 +74,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.platform_smoke && '["macos-26","windows-2025"]' || '["ubuntu-22.04","macos-26","windows-2025"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.os == 'windows-2025' && 120 || 90 }}
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -120,6 +120,11 @@ jobs:
       - name: Check desktop packaging and managed execution
         if: inputs.platform_smoke
         run: ctest --preset dev --no-tests=error -R '^gdpp[.](unit|release[.]packaging|cil[.](native_imports|roslyn))$'
+      - name: Compare Windows assembly metadata and wait handles with the CLR
+        if: inputs.platform_smoke && runner.os == 'Windows'
+        run: >-
+          python3 test/roslyn_compiler_test.py --suite platform
+          --gdpp build/dev/bin/gdpp.exe --cxx cl.exe --msvc
       - name: Run compiler tests
         if: ${{ !inputs.platform_smoke }}
         run: ctest --preset dev

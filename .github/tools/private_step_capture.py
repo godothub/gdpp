@@ -250,6 +250,10 @@ def build_failure_codes(payload: bytes) -> list[str]:
     }
     text = payload.lower()
     codes.update(name for marker, name in BUILD_FAILURE_MARKERS if marker in text)
+    for managed, native in re.findall(
+            rb"\.dll expected exit -?\d{1,10}, managed (-?\d{1,10}), native (-?\d{1,10})\b",
+            payload):
+        codes.update(("managed-exit-" + managed.decode("ascii"), "native-exit-" + native.decode("ascii")))
     if re.search(rb"compatibility with cmake < [0-9.]+ has been removed", text):
         codes.add("cmake-policy-floor")
     return sorted(codes)[:12]

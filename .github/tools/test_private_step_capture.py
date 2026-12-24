@@ -188,6 +188,8 @@ class PrivateSummaryTest(unittest.TestCase):
             (["error[PRJ0012] private/root", "MSB1001: hidden", "System.BadImageFormatException: secret.dll",
               "PRJ12345 UNKNOWN1234 CS1234private"],
              "command", "MSB1001,PRJ0012,managed-bad-image"),
+            (["private/fixture.dll expected exit 42, managed 42, native 8", "native stderr private detail"],
+             "command", "managed-exit-42,native-exit-8"),
         )
         for lines, category, codes in cases:
             with self.subTest(codes=codes):
