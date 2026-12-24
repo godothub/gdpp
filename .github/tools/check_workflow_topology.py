@@ -221,19 +221,23 @@ def main() -> int:
         fail("quality formatting must inspect every tracked authored C++ source")
     if "git diff" in quality_source or "git log" in quality_source:
         fail("quality formatting cannot depend on release commit ordering")
-    if ".github/tools/test_sync_release_files.py" not in quality_source:
-        fail("quality.yml must validate the fixed release-file synchronizer")
+    quality = workflows["quality.yml"]["jobs"]["source"]
+    if required_command(quality, "python3", "-B") != [
+        "python3", "-B", "-m", "unittest", "discover",
+        "-s", "$GITHUB_WORKSPACE/.github/tools", "-p", "test_*.py",
+    ]:
+        fail("quality.yml must run the CI tools test suite")
     for test_tool in (
+        "test_sync_release_files.py",
         "test_component_artifact.py",
         "test_publish_release_transaction.py",
         "test_private_step_capture.py",
         "test_audit_packaged_binaries.py",
         "test_verify_elf_profile.py",
         "test_verify_release_assets.py",
-        "test_quality_formatting.py",
     ):
-        if test_tool not in quality_source:
-            fail(f"quality.yml must validate {test_tool}")
+        if not (ROOT / ".github/tools" / test_tool).is_file():
+            fail(f"missing CI tool tests: {test_tool}")
 
     for name in ("core.yml", "godot-compatibility.yml"):
         require_single_revision(name, workflows[name])

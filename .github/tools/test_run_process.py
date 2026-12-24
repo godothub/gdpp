@@ -3,67 +3,46 @@
 
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-
-TOOL = Path(__file__).with_name("run_process.py")
-SPEC = importlib.util.spec_from_file_location("gdpp_run_process", TOOL)
-assert SPEC is not None and SPEC.loader is not None
-RUN_PROCESS = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(RUN_PROCESS)
+import run_process
+from check_log_contract import validate
 
 
 class ProcessRunnerTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.temporary = tempfile.TemporaryDirectory(prefix="gdpp-process-runner-")
-        self.root = Path(self.temporary.name)
-        self.log = self.root / "process.log"
+        temporary = tempfile.TemporaryDirectory(prefix="gdpp-process-runner-")
+        self.addCleanup(temporary.cleanup)
+        self.log = Path(temporary.name) / "process.log"
 
-    def tearDown(self) -> None:
-        self.temporary.cleanup()
-
-    def run_tool(self, child: str) -> subprocess.CompletedProcess[bytes]:
+    def run_tool(self, child: str, timeout: str | None = None) -> subprocess.CompletedProcess[bytes]:
+        options = ["--timeout-seconds", timeout] if timeout else []
         return subprocess.run(
-            [
-                sys.executable,
-                str(TOOL),
-                "--label",
-                "test-child",
-                "--log",
-                str(self.log),
-                "--",
-                sys.executable,
-                "-c",
-                child,
-            ],
-            capture_output=True,
+            [sys.executable, run_process.__file__, "--label", "test-child", "--log", str(self.log),
+             *options, "--", sys.executable, "-c", child],
+            capture_output=True, timeout=10,
         )
 
-    def run_tool_with_timeout(
-        self, child: str, timeout_seconds: str
-    ) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(
-            [
-                sys.executable,
-                str(TOOL),
-                "--label",
-                "test-child",
-                "--log",
-                str(self.log),
-                "--timeout-seconds",
-                timeout_seconds,
-                "--",
-                sys.executable,
-                "-c",
-                child,
-            ],
-            capture_output=True,
-        )
+    def test_log_contract_accepts_exact_lines_with_different_endings(self) -> None:
+        for ending in (b"\n", b"\r\n", b""):
+            with self.subTest(ending=ending):
+                self.log.write_bytes(b"prefix text\nGDPP_RUNTIME_FAILURE_OK" + ending)
+                self.assertEqual(validate(self.log, ["GDPP_RUNTIME_FAILURE_OK"], ["prefix"]), [])
+
+    def test_log_contract_reports_missing_lines_and_text_separately(self) -> None:
+        self.log.write_bytes(b"GDPP_RUNTIME_FAILURE_OK extra\n")
+        failures = validate(self.log, ["GDPP_RUNTIME_FAILURE_OK"], ["GDPP_AOT_SUMMARY"])
+        self.assertEqual(len(failures), 2)
+        self.assertTrue(all(str(self.log) in failure for failure in failures))
+
+    def test_missing_log_is_an_actionable_failure(self) -> None:
+        failures = validate(self.log, ["GDPP_RUNTIME_FAILURE_OK"], [])
+        self.assertEqual(len(failures), 1)
+        self.assertIn("cannot read", failures[0])
 
     def test_success_preserves_binary_output(self) -> None:
         result = self.run_tool("import sys; sys.stdout.buffer.write(b'payload\\x00\\xff')")
@@ -79,7 +58,7 @@ class ProcessRunnerTest(unittest.TestCase):
         self.assertIn(b"decimal=7 unsigned_hex=0x00000007", result.stdout)
 
     def test_timeout_preserves_output_and_terminates_the_child(self) -> None:
-        result = self.run_tool_with_timeout(
+        result = self.run_tool(
             "import sys,time; print('before-timeout', flush=True); time.sleep(30)",
             "0.1",
         )
@@ -102,7 +81,7 @@ class ProcessRunnerTest(unittest.TestCase):
   </Event>
 </Events>
 """
-        records = RUN_PROCESS.parse_windows_application_errors(
+        records = run_process.parse_windows_application_errors(
             payload, "Godot_v4.7.1-stable_win64.exe"
         )
         self.assertEqual(
@@ -116,7 +95,6 @@ class ProcessRunnerTest(unittest.TestCase):
                 }
             ],
         )
-        self.assertNotIn("private", repr(records))
 
     def test_windows_dump_output_is_reduced_to_safe_fields(self) -> None:
         output = """\
@@ -136,7 +114,7 @@ GDPP_RAW_STACK_BEGIN
 000000ab`1234f010 00007ff9`55556666 ~gdpp_compiler.windows.x86_64+0x9abc
 GDPP_RAW_STACK_END
 """
-        evidence = RUN_PROCESS.safe_windows_dump_evidence(output)
+        evidence = run_process.safe_windows_dump_evidence(output)
         self.assertIn("PROCESS_NAME:  Godot_v4.7.1-stable_win64.exe", evidence)
         self.assertIn("MODULE_NAME: gdpp_compiler", evidence)
         self.assertTrue(any("gdpp_compiler+0x1234" in line for line in evidence))
@@ -153,10 +131,8 @@ GDPP_RAW_STACK_END
                 for line in evidence
             )
         )
-        self.assertFalse(
-            any("private_customer_module" in line for line in evidence)
-        )
         self.assertNotIn("private", "\n".join(evidence).lower())
+
 
 if __name__ == "__main__":
     unittest.main()

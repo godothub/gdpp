@@ -77,19 +77,8 @@ jobs:
           --requirement "$GITHUB_WORKSPACE/.github/tools/requirements.txt"
       - name: Validate workflow YAML, ownership and delivery topology
         run: python3 "$GITHUB_WORKSPACE/.github/tools/check_workflow_topology.py"
-      - name: Validate authenticated cross-job component artifacts
-        run: python3 "$GITHUB_WORKSPACE/.github/tools/test_component_artifact.py"
-      - name: Validate portable process and log-contract runners
-        run: |
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_run_process.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_private_step_capture.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_check_log_contract.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_sync_release_files.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_verify_release_assets.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_publish_release_transaction.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_audit_packaged_binaries.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_verify_elf_profile.py"
-          python3 "$GITHUB_WORKSPACE/.github/tools/test_quality_formatting.py"
+      - name: Test CI tools
+        run: python3 -B -m unittest discover -s "$GITHUB_WORKSPACE/.github/tools" -p 'test_*.py'
       - name: Reject mutable external Action references
         shell: bash
         run: |
