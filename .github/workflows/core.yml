@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       platform_smoke:
-        description: Only check Windows packaging and mixed Godot projects
+        description: Check desktop packaging, native imports and mixed Godot projects
         type: boolean
         default: false
       roslyn_full:
@@ -72,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform_smoke && '["windows-2025"]' || '["ubuntu-22.04","macos-26","windows-2025"]') }}
+        os: ${{ fromJSON(inputs.platform_smoke && '["macos-26","windows-2025"]' || '["ubuntu-22.04","macos-26","windows-2025"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -117,9 +117,9 @@ jobs:
           grep -Fxq 'compile_definitions NDEBUG|_ITERATOR_DEBUG_LEVEL=0' "$receipt"
       - name: Build compiler and unit tests
         run: cmake --build --preset dev --parallel
-      - name: Check Windows packaging and managed execution
+      - name: Check desktop packaging and managed execution
         if: inputs.platform_smoke
-        run: ctest --preset dev --no-tests=error -R '^gdpp[.](unit|release[.]packaging|cil[.]roslyn)$'
+        run: ctest --preset dev --no-tests=error -R '^gdpp[.](unit|release[.]packaging|cil[.](native_imports|roslyn))$'
       - name: Run compiler tests
         if: ${{ !inputs.platform_smoke }}
         run: ctest --preset dev
