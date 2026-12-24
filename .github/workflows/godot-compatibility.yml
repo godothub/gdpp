@@ -108,7 +108,7 @@ jobs:
           version: ${{ matrix.version }}
           templates: none
       - name: Install editor display dependencies
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l \
@@ -181,7 +181,7 @@ jobs:
           version: "4.8"
           templates: none
       - name: Install editor display and wire-format oracle dependencies
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l \
