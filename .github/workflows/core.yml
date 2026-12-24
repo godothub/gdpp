@@ -200,6 +200,7 @@ jobs:
           import os
           import xml.etree.ElementTree as ET
           from pathlib import Path
+          from tools.run_managed_comparison import READS
 
           root = Path("build/managed-aot")
           binary = root / "bin/gdpp"
@@ -238,8 +239,13 @@ jobs:
           data = json.loads(report.read_text()) if report.is_file() else {}
           if sha and data.get("sha256", {}).get("gdpp") == sha and data.get("medians"):
               budget = data.get("graph_budget", [])
-              checks.append(data.get("schema") == 2 and len(budget) == 4 and
+              expected = {(read, extra) for read in READS for extra in (False, True)}
+              observed = {(row.get("read"), row.get("extra_root")) for row in budget
+                          if isinstance(row.get("extra_root"), bool)}
+              coverage = bool(expected) and observed == expected and len(budget) == len(expected)
+              checks.append(data.get("schema") == 2 and coverage and
                             all(row.get("persistent_regression") is False for row in budget))
+              print(f"- Graph budget coverage {'complete' if coverage else 'incomplete'}")
               print("\n|Read|Descendants|Extra root|CIL2CPP ns|NativeAOT ns|")
               print("|:---|---:|:---:|---:|---:|")
               for row in data["medians"]:
