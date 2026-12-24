@@ -120,7 +120,7 @@ jobs:
       - name: Check desktop packaging and managed execution
         if: inputs.platform_smoke
         run: ctest --preset dev --no-tests=error -R '^gdpp[.](unit|release[.]packaging|cil[.](native_imports|roslyn))$'
-      - name: Compare Windows assembly metadata and wait handles with the CLR
+      - name: Compare Windows assembly metadata, wait handles and event tracing with the CLR
         if: inputs.platform_smoke && runner.os == 'Windows'
         run: >-
           python3 test/roslyn_compiler_test.py --suite platform
