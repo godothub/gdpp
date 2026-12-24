@@ -202,132 +202,8 @@ jobs:
         run: >-
           ctest --preset plugin --no-tests=error
           -R '^gdpp\.compatibility\.language_parity$'
-      - name: Run compiler and Godot integration tests
-        # Ordinary EditorInterface Play intentionally remains the engine's own GUI launch.
-        run: >-
-          xvfb-run -a -s "-screen 0 1280x720x24 -nolisten tcp"
-          ctest --preset plugin --label-exclude '^standalone-codegen$' --no-tests=error
-      - name: Export and run independent GDExtension inheritance project
-        shell: bash
-        env:
-          GODOT: ${{ steps.godot.outputs.executable }}
-          GODOT_VERSION: ${{ matrix.version }}
-        run: |
-          set -euo pipefail
-          fixture=build/plugin/attached-extension-project
-          output="$fixture/export"
-          mkdir -p "$output"
-          cp "$fixture/extension_list.editor.cfg" \
-            "$fixture/.godot/extension_list.cfg"
-
-          "$GODOT" --headless --editor --path "$fixture" --import \
-            2>&1 | tee "$output/gdpp-attached-import.log"
-          if [[ "$GODOT_VERSION" == 4.7.* || "$GODOT_VERSION" == 4.8 ]]; then
-            timeout 30s "$GODOT" --headless --path "$fixture" \
-              --script res://runtime_fault_oracle.gd \
-              2>&1 | tee "$output/gdpp-attached-fault-source.log"
-            grep -q '^GDPP_FAULT_MATRIX=' \
-              "$output/gdpp-attached-fault-source.log"
-            grep -q '^GDPP_VALUE_MATRIX=' \
-              "$output/gdpp-attached-fault-source.log"
-            grep -q '^GDPP_AWAIT_DEFAULT_MATRIX=ok$' \
-              "$output/gdpp-attached-fault-source.log"
-            grep -q '^GDPP_COROUTINE_ACCESSOR_MATRIX=ok$' \
-              "$output/gdpp-attached-fault-source.log"
-          fi
-          state="$GDPP_SOURCE_ROOT/build/ci/attached-${GODOT_VERSION}-extension-state.json"
-          mkdir -p "$(dirname "$state")"
-          python3 tools/verify_export_immutability.py snapshot \
-            --project "$fixture" --state "$state"
-          "$GODOT" --headless --editor --path "$fixture" \
-            --export-release 'Linux x86_64' \
-            "$GDPP_SOURCE_ROOT/$output/gdpp-attached.x86_64" \
-            2>&1 | tee "$output/gdpp-attached-export.log"
-          python3 tools/verify_export_immutability.py verify \
-            --project "$fixture" --state "$state"
-
-          test -x "$output/gdpp-attached.x86_64"
-          test -f "$output/gdpp-attached.pck"
-          test -f "$fixture/addons/vendor/binary/libgdpp_test_vendor.linux.x86_64.so"
-          test -f "$fixture/addons/gdpp/binary/libgdpp.release.linux.x86_64.so"
-          timeout 15s "$output/gdpp-attached.x86_64" --headless \
-            2>&1 | tee "$output/gdpp-attached-runtime.log"
-          timeout 30s "$output/gdpp-attached.x86_64" --headless -- \
-            --gdpp-fault-matrix \
-            2>&1 | tee "$output/gdpp-attached-fault-aot.log"
-          timeout 15s "$output/gdpp-attached.x86_64" --headless -- \
-            --gdpp-await-default-oracle \
-            2>&1 | tee "$output/gdpp-attached-await-default-aot.log"
-          timeout 15s "$output/gdpp-attached.x86_64" --headless -- \
-            --gdpp-coroutine-accessor-oracle \
-            2>&1 | tee "$output/gdpp-attached-accessor-aot.log"
-          grep -q '^GDPP_DYNAMIC_SCRIPT_RUNTIME_OK$' \
-            "$output/gdpp-attached-runtime.log"
-          grep -q '^GDPP_ATTACHED_EXPORT_RUNTIME_OK$' \
-            "$output/gdpp-attached-runtime.log"
-          grep -q '^GDPP_FAULT_MATRIX=' "$output/gdpp-attached-fault-aot.log"
-          grep -q '^GDPP_VALUE_MATRIX=' "$output/gdpp-attached-fault-aot.log"
-          grep -q '^GDPP_AWAIT_DEFAULT_MATRIX=ok$' \
-            "$output/gdpp-attached-fault-aot.log"
-          grep -q '^GDPP_COROUTINE_ACCESSOR_MATRIX=ok$' \
-            "$output/gdpp-attached-fault-aot.log"
-          grep -q '^GDPP_AWAIT_DEFAULT_AOT_RUNTIME_OK$' \
-            "$output/gdpp-attached-await-default-aot.log"
-          grep -q '^GDPP_COROUTINE_ACCESSOR_AOT_RUNTIME_OK$' \
-            "$output/gdpp-attached-accessor-aot.log"
-          if [[ "$GODOT_VERSION" == 4.7.* || "$GODOT_VERSION" == 4.8 ]]; then
-            source_fault="$(grep '^GDPP_FAULT_MATRIX=' \
-              "$output/gdpp-attached-fault-source.log" | tail -n 1)"
-            aot_fault="$(grep '^GDPP_FAULT_MATRIX=' \
-              "$output/gdpp-attached-fault-aot.log" | tail -n 1)"
-            test "$source_fault" = "$aot_fault"
-            source_values="$(grep '^GDPP_VALUE_MATRIX=' \
-              "$output/gdpp-attached-fault-source.log" | tail -n 1)"
-            aot_values="$(grep '^GDPP_VALUE_MATRIX=' \
-              "$output/gdpp-attached-fault-aot.log" | tail -n 1)"
-            test "$source_values" = "$aot_values"
-          fi
-          if grep -E -q 'ObjectDB instances were leaked|resources still in use at exit|Resource still in use' \
-              "$output/gdpp-attached-runtime.log" \
-              "$output/gdpp-attached-fault-aot.log" \
-              "$output/gdpp-attached-await-default-aot.log" \
-              "$output/gdpp-attached-accessor-aot.log"; then
-            echo 'Attached GDExtension runtime retained engine objects during shutdown.'
-            exit 1
-          fi
-          grep -q 'GDPP_AOT_SUMMARY scenes=' "$output/gdpp-attached-export.log"
-
-          audit=build/attached-pck-audit
-          mkdir -p "$audit"
-          audit_harness="$audit/gdpp-pck-audit-$(python3 -c \
-            'import secrets; print(secrets.token_hex(16))')"
-          audit_harness_name="${audit_harness##*/}"
-          mkdir "$audit_harness"
-          cp tools/audit_attached_export_pck.gd \
-            "$audit_harness/audit_attached_export_pck.gd"
-          printf '[application]\nconfig/name="GDPP Attached PCK Audit"\n' \
-            > "$audit/project.godot"
-          "$GODOT" --headless --path "$audit" \
-            --script "res://$audit_harness_name/audit_attached_export_pck.gd" -- \
-            "$GDPP_SOURCE_ROOT/$output/gdpp-attached.pck" \
-            2>&1 | tee "$output/gdpp-attached-pck-audit.log"
-          grep -q '^GDPP_ATTACHED_PCK_VIOLATIONS=0$' \
-            "$output/gdpp-attached-pck-audit.log"
-
-          diagnostic_logs=(
-            "$output/gdpp-attached-import.log"
-            "$output/gdpp-attached-export.log"
-            "$output/gdpp-attached-runtime.log"
-            "$output/gdpp-attached-await-default-aot.log"
-            "$output/gdpp-attached-accessor-aot.log"
-            "$output/gdpp-attached-pck-audit.log"
-          )
-
-          if grep -E -q '(^| )ERROR:|SCRIPT ERROR:|Parse Error:|WARNING:|Unable to open' \
-              "${diagnostic_logs[@]}"; then
-            echo 'Attached GDExtension export emitted a forbidden diagnostic.'
-            exit 1
-          fi
+      # Run exports and benchmarks before the editor lifecycle suite
+      # changes the example project's registry and build cache.
       - name: Preflight project and export plugin
         shell: bash
         env:
@@ -507,6 +383,132 @@ jobs:
             --prior-product example/addons/gdpp/build/export/aot/gdpp-runtime.pck \
             --output-directory build/ci/sdk-export-failure \
             --immutability-state build/ci/example-extension-state.json
+      - name: Run compiler and Godot integration tests
+        # Ordinary EditorInterface Play intentionally remains the engine's own GUI launch.
+        run: >-
+          xvfb-run -a -s "-screen 0 1280x720x24 -nolisten tcp"
+          ctest --preset plugin --label-exclude '^standalone-codegen$' --no-tests=error
+      - name: Export and run independent GDExtension inheritance project
+        shell: bash
+        env:
+          GODOT: ${{ steps.godot.outputs.executable }}
+          GODOT_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          fixture=build/plugin/attached-extension-project
+          output="$fixture/export"
+          mkdir -p "$output"
+          cp "$fixture/extension_list.editor.cfg" \
+            "$fixture/.godot/extension_list.cfg"
+
+          "$GODOT" --headless --editor --path "$fixture" --import \
+            2>&1 | tee "$output/gdpp-attached-import.log"
+          if [[ "$GODOT_VERSION" == 4.7.* || "$GODOT_VERSION" == 4.8 ]]; then
+            timeout 30s "$GODOT" --headless --path "$fixture" \
+              --script res://runtime_fault_oracle.gd \
+              2>&1 | tee "$output/gdpp-attached-fault-source.log"
+            grep -q '^GDPP_FAULT_MATRIX=' \
+              "$output/gdpp-attached-fault-source.log"
+            grep -q '^GDPP_VALUE_MATRIX=' \
+              "$output/gdpp-attached-fault-source.log"
+            grep -q '^GDPP_AWAIT_DEFAULT_MATRIX=ok$' \
+              "$output/gdpp-attached-fault-source.log"
+            grep -q '^GDPP_COROUTINE_ACCESSOR_MATRIX=ok$' \
+              "$output/gdpp-attached-fault-source.log"
+          fi
+          state="$GDPP_SOURCE_ROOT/build/ci/attached-${GODOT_VERSION}-extension-state.json"
+          mkdir -p "$(dirname "$state")"
+          python3 tools/verify_export_immutability.py snapshot \
+            --project "$fixture" --state "$state"
+          "$GODOT" --headless --editor --path "$fixture" \
+            --export-release 'Linux x86_64' \
+            "$GDPP_SOURCE_ROOT/$output/gdpp-attached.x86_64" \
+            2>&1 | tee "$output/gdpp-attached-export.log"
+          python3 tools/verify_export_immutability.py verify \
+            --project "$fixture" --state "$state"
+
+          test -x "$output/gdpp-attached.x86_64"
+          test -f "$output/gdpp-attached.pck"
+          test -f "$fixture/addons/vendor/binary/libgdpp_test_vendor.linux.x86_64.so"
+          test -f "$fixture/addons/gdpp/binary/libgdpp.release.linux.x86_64.so"
+          timeout 15s "$output/gdpp-attached.x86_64" --headless \
+            2>&1 | tee "$output/gdpp-attached-runtime.log"
+          timeout 30s "$output/gdpp-attached.x86_64" --headless -- \
+            --gdpp-fault-matrix \
+            2>&1 | tee "$output/gdpp-attached-fault-aot.log"
+          timeout 15s "$output/gdpp-attached.x86_64" --headless -- \
+            --gdpp-await-default-oracle \
+            2>&1 | tee "$output/gdpp-attached-await-default-aot.log"
+          timeout 15s "$output/gdpp-attached.x86_64" --headless -- \
+            --gdpp-coroutine-accessor-oracle \
+            2>&1 | tee "$output/gdpp-attached-accessor-aot.log"
+          grep -q '^GDPP_DYNAMIC_SCRIPT_RUNTIME_OK$' \
+            "$output/gdpp-attached-runtime.log"
+          grep -q '^GDPP_ATTACHED_EXPORT_RUNTIME_OK$' \
+            "$output/gdpp-attached-runtime.log"
+          grep -q '^GDPP_FAULT_MATRIX=' "$output/gdpp-attached-fault-aot.log"
+          grep -q '^GDPP_VALUE_MATRIX=' "$output/gdpp-attached-fault-aot.log"
+          grep -q '^GDPP_AWAIT_DEFAULT_MATRIX=ok$' \
+            "$output/gdpp-attached-fault-aot.log"
+          grep -q '^GDPP_COROUTINE_ACCESSOR_MATRIX=ok$' \
+            "$output/gdpp-attached-fault-aot.log"
+          grep -q '^GDPP_AWAIT_DEFAULT_AOT_RUNTIME_OK$' \
+            "$output/gdpp-attached-await-default-aot.log"
+          grep -q '^GDPP_COROUTINE_ACCESSOR_AOT_RUNTIME_OK$' \
+            "$output/gdpp-attached-accessor-aot.log"
+          if [[ "$GODOT_VERSION" == 4.7.* || "$GODOT_VERSION" == 4.8 ]]; then
+            source_fault="$(grep '^GDPP_FAULT_MATRIX=' \
+              "$output/gdpp-attached-fault-source.log" | tail -n 1)"
+            aot_fault="$(grep '^GDPP_FAULT_MATRIX=' \
+              "$output/gdpp-attached-fault-aot.log" | tail -n 1)"
+            test "$source_fault" = "$aot_fault"
+            source_values="$(grep '^GDPP_VALUE_MATRIX=' \
+              "$output/gdpp-attached-fault-source.log" | tail -n 1)"
+            aot_values="$(grep '^GDPP_VALUE_MATRIX=' \
+              "$output/gdpp-attached-fault-aot.log" | tail -n 1)"
+            test "$source_values" = "$aot_values"
+          fi
+          if grep -E -q 'ObjectDB instances were leaked|resources still in use at exit|Resource still in use' \
+              "$output/gdpp-attached-runtime.log" \
+              "$output/gdpp-attached-fault-aot.log" \
+              "$output/gdpp-attached-await-default-aot.log" \
+              "$output/gdpp-attached-accessor-aot.log"; then
+            echo 'Attached GDExtension runtime retained engine objects during shutdown.'
+            exit 1
+          fi
+          grep -q 'GDPP_AOT_SUMMARY scenes=' "$output/gdpp-attached-export.log"
+
+          audit=build/attached-pck-audit
+          mkdir -p "$audit"
+          audit_harness="$audit/gdpp-pck-audit-$(python3 -c \
+            'import secrets; print(secrets.token_hex(16))')"
+          audit_harness_name="${audit_harness##*/}"
+          mkdir "$audit_harness"
+          cp tools/audit_attached_export_pck.gd \
+            "$audit_harness/audit_attached_export_pck.gd"
+          printf '[application]\nconfig/name="GDPP Attached PCK Audit"\n' \
+            > "$audit/project.godot"
+          "$GODOT" --headless --path "$audit" \
+            --script "res://$audit_harness_name/audit_attached_export_pck.gd" -- \
+            "$GDPP_SOURCE_ROOT/$output/gdpp-attached.pck" \
+            2>&1 | tee "$output/gdpp-attached-pck-audit.log"
+          grep -q '^GDPP_ATTACHED_PCK_VIOLATIONS=0$' \
+            "$output/gdpp-attached-pck-audit.log"
+
+          diagnostic_logs=(
+            "$output/gdpp-attached-import.log"
+            "$output/gdpp-attached-export.log"
+            "$output/gdpp-attached-runtime.log"
+            "$output/gdpp-attached-await-default-aot.log"
+            "$output/gdpp-attached-accessor-aot.log"
+            "$output/gdpp-attached-pck-audit.log"
+          )
+
+          if grep -E -q '(^| )ERROR:|SCRIPT ERROR:|Parse Error:|WARNING:|Unable to open' \
+              "${diagnostic_logs[@]}"; then
+            echo 'Attached GDExtension export emitted a forbidden diagnostic.'
+            exit 1
+          fi
   project-corpus:
     needs: source
     if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}
