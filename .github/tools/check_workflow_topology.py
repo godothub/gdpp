@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from pathlib import Path
 import shlex
 from typing import Any
@@ -153,6 +154,33 @@ def require_elf_profile_gate(step: dict[str, Any], profile: str, platform: str,
     }
     if len(arguments) != 2 * len(expected) or dict(zip(arguments[::2], arguments[1::2])) != expected:
         fail("native ELF profile check must bind the expected mode, target, library and receipt")
+
+
+def require_release_components(workflows: dict[str, Any]) -> None:
+    package_steps = workflows["package-release.yml"]["jobs"]["package"]["steps"]
+    materializers = [step for step in package_steps
+                     if 'component_artifact.py" materialize' in step.get("run", "")
+                     and "if" not in step and not step.get("continue-on-error")]
+    if len(materializers) != 1:
+        fail("package-release.yml must authenticate components before assembly")
+    hosts = workflows["host-components.yml"]["jobs"]["build"]["strategy"]["matrix"]["include"]
+    web = workflows["web.yml"]["jobs"]["target-sdk"]["strategy"]["matrix"]
+    components = ["gdpp-android-arm64", "gdpp-ios"]
+    components.extend(f"gdpp-host-{entry['host']}" for entry in hosts)
+    components.extend(f"gdpp-web-{profile}-{variant}"
+                      for profile in web["profile"] for variant in web["variant"])
+    expected = materializers[0].get("env", {}).get("COMPONENTS", "").split()
+    if sorted(expected) != sorted(components):
+        fail("release component list differs from the producer matrices")
+    before_assembly = package_steps[:package_steps.index(materializers[0])]
+    downloads = [step["with"] for step in before_assembly
+                 if step.get("uses", "").startswith("actions/download-artifact@")
+                 and "if" not in step and not step.get("continue-on-error")]
+    for component in components:
+        name = component + "-${{ steps.source.outputs.sha }}"
+        if sum(d.get("name") == name or fnmatchcase(name, d.get("pattern", ""))
+               for d in downloads) != 1:
+            fail(f"release must download exactly one copy of {component}")
 
 
 def main() -> int:
@@ -524,11 +552,7 @@ def main() -> int:
                 if (audits[0] != expected_audit or
                         run.index("audit_packaged_binaries.py") > run.index("component_artifact.py")):
                     fail(f"{workflow_name} must audit the sealed component and exact source root first")
-    package_source_text = (WORKFLOW_ROOT / "package-release.yml").read_text(
-        encoding="utf-8"
-    )
-    if "component_artifact.py\" materialize" not in package_source_text:
-        fail("package-release.yml must authenticate components before assembly")
+    require_release_components(workflows)
 
     publish = release_jobs["publish"]
     if publish.get("permissions", {}).get("contents") != "write":
@@ -659,7 +683,7 @@ def main() -> int:
     expected_package_needs = sorted([*parallel, "preflight"])
     if sorted(needs(package_job)) != expected_package_needs:
         fail("packages must wait for preflight and every producer")
-    package_source = package_source_text
+    package_source = (WORKFLOW_ROOT / "package-release.yml").read_text(encoding="utf-8")
     if "gdpp-all.zip" in package_source or "gdpp-lite.zip" in package_source:
         fail("version-neutral Host ABI releases cannot publish legacy plugin editions")
     if "gdpp.zip" not in package_source:
