@@ -1,11 +1,12 @@
-# Godot GDScript AOT & Extension
+# Godot AOT & Extension
 
-**GDPP** 可以将 GDScript 编译为二进制：
+**GDPP** 可以将 GDScript / C# 编译为二进制：
 
+- 简单易用：启用插件后一键导出
 - 高性能：编译为原生代码和二进制
 - 跨平台：支持 桌面/移动/Web 平台
-- 简单易用：启用插件后一键导出
 - 语法拓展：更强大的 GDScript 语言
+- 融合共生：让 GDScript 与 C# 生态相融
 
 ## 性能数据
 
@@ -24,7 +25,7 @@
 
 ## 语法拓展
 
-GDPP 以官方 GDScript 为兼容目标，同时计划提供更多语法支持。如果您发现兼容性问题、或者想对更完善的 GDScript 语法规划提出建议，欢迎通过 [issue](https://github.com/godothub/gdpp/issues) 向我们反馈。
+GDPP 实现的 GDScript 以官方版本为兼容目标，同时计划提供更多语法支持。如果您发现兼容性问题、或者想对更完善的 GDScript 语法规划提出建议，欢迎通过 [issue](https://github.com/godothub/gdpp/issues) 向我们反馈。
 
 ### 跨脚本使用 `Script` 常量作为类型
 

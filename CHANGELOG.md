@@ -1,3 +1,12 @@
+## 3.0.0
+
+- Added native C# compilation, removing the need to bundle the .NET runtime.
+- Added support for compiling GDScript and C# together.
+- Enabled cross-language method calls and signals.
+- Enabled sharing of Godot arrays and dictionaries across languages.
+- Added script loading from C# projects and precompiled DLLs.
+- Reduced memory allocations when joining multiple strings.
+
 ## 2.1.7
 
 - Fix false type errors in arrays and dictionaries that use custom classes.

@@ -1,11 +1,12 @@
-# Godot GDScript AOT & Extension
+# Godot AOT & Extension
 
-**GDPP** compiles GDScript into binaries:
+**GDPP** compiles GDScript and C# into native binaries.
 
-- High performance: compiles to native code and binaries
-- Cross-platform: supports desktop, mobile, and Web platforms
-- Easy to use: one-click export after enabling the plugin
-- Syntax extensions: a more powerful GDScript language
+- Enable the plugin and export with one click.
+- Run scripts as native code for better performance.
+- Build for desktop, mobile, and the web.
+- Extend GDScript with new syntax.
+- Combine code from the GDScript and C# ecosystems in one project.
 
 ## Performance Results
 
@@ -24,7 +25,7 @@
 
 ## Syntax Extensions
 
-GDPP targets compatibility with official GDScript and plans to support additional syntax. If you encounter compatibility issues or have suggestions for future GDScript syntax enhancements, please share them through an [issue](https://github.com/godothub/gdpp/issues).
+GDPP's GDScript implementation aims to stay compatible with Godot's official version. We also plan to add more syntax extensions. If you find a compatibility issue or have a suggestion for a new extension, please [open an issue](https://github.com/godothub/gdpp/issues).
 
 ### Use a `Script` constant as a type across scripts
 
