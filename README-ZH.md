@@ -51,7 +51,9 @@ func as_part(value: Variant) -> Model.PartType:
 
 可以使用 **GDPP Plugins** 面板或 YAML 配置，将 GDScript 插件导出为编译好的 GDPP 插件，安装到其他 Godot 项目中使用。使用导出的插件无需安装 GDPP 或 C++ 编译器。导出包保留资源引用和公开接口所需的 `.gd` 文件，插件逻辑编译进原生库。
 
-导出整个项目时，GDPP 只编译 `addons/` 之外的项目脚本；如需编译某个插件，请单独导出该插件。普通插件继续按 Godot 原有方式导出，可以保留 `.gd` 源码或 `.gdc` 字节码。
+**导出游戏**时，GDPP 将游戏使用的 GDScript 和 C# 插件合编到项目库，保留脚本路径和 UID，跳过仅供编辑器使用的脚本。Godot 继续加载 GDExtension 和已独立发布的插件。可[指定动态加载范围或要求全部脚本原生化](docs/PROJECT_BUILD.md#插件编译范围)。
+
+**导出插件**时，GDPP 编译选定插件的编辑器入口和工具脚本。纯编辑器插件可在桌面目标下设置 `roles: [editor]`。ZIP 保留 `plugin.cfg` 和 Godot 识别插件所需的 `.gd` 接口，业务代码在原生库中执行。
 
 ### 在编辑器中导出
 

@@ -51,7 +51,9 @@ To run the same source directly in Godot 4.7.2, declare the alias as `const Part
 
 Use the **GDPP Plugins** panel or a YAML configuration to export a GDScript plugin as a compiled GDPP plugin for use in other Godot projects. Using the exported plugin requires neither GDPP nor a C++ compiler. The package retains `.gd` interface files for resource references and public APIs; plugin logic runs in the native library.
 
-When exporting a whole project, GDPP compiles project scripts outside `addons/`. To compile a plugin, export it separately. Ordinary plugins retain Godot's export behavior and may include `.gd` source or `.gdc` bytecode.
+**Game exports** compile the GDScript and C# addons your game uses into the project library. They preserve script paths and UIDs and skip editor-only scripts. Godot loads GDExtensions and independently distributed plugins as usual. You can [select dynamic dependencies or require native scripts](docs/PROJECT_BUILD.md#插件编译范围).
+
+**Standalone addon exports** compile the selected plugin's editor entry point and tools. For an editor-only plugin, set `roles: [editor]` on a desktop target. The ZIP keeps `plugin.cfg` and the `.gd` interfaces Godot needs to recognize the plugin. The native library runs the plugin logic.
 
 ### Export in the editor
 

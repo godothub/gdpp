@@ -1,3 +1,29 @@
+## 3.0.1
+
+- Compiled referenced GDScript and C# addons into the project library.
+- Excluded editor-only addon scripts from game exports.
+- Kept editor entry points in standalone addon builds.
+- Detected addon resource loaders and savers.
+- Tracked addon scripts loaded through directory constants and `path_join`.
+- Respected project GDScript warning rules for addon directories.
+- Fixed field access across addons that reference unnamed scripts.
+- Fixed compilation of static calls on engine singletons in loops.
+- Fixed nested classes dispatching static calls to the outer script.
+- Compiled embedded scripts in runtime addon scenes.
+- Added a native-only script option for game exports.
+- Rejected unplanned scripts in exported game packs.
+- Preserved addon script paths and UIDs.
+- Sped up inherited calls and overrides.
+- Generated script bridges on demand.
+- Avoided redundant script bridges when loading configuration files and images.
+- Fixed spurious errors when copying freed object references from typed autoload fields.
+- Preserved dynamic field types in bridges when reading freed nodes.
+- Allowed GDExtensions to opt into scalar `ptrcall`.
+- Cached GDScript addon method names to reduce repeated lookups.
+- Reduced temporary `Variant` wrappers in addon calls.
+- Sped up scalar argument passing in addon callbacks.
+- Reduced reference counting in read-only loops in standalone C# programs.
+
 ## 3.0.0
 
 - Added native C# compilation, removing the need to bundle the .NET runtime.
