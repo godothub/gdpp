@@ -1,3 +1,40 @@
+## 3.0.2
+
+- Sped up GDScript Dictionary.get and indexed reads of small arrays.
+- Sped up GDScript calls to self through literal names and bound Callables.
+- Reused the GDScript Node receiver within loops and simplified immediate null checks.
+- Reduced wrapping when GDScript and C# read properties after node lookups.
+- Sped up C# vector and color reads from the engine.
+- Reduced copies when reading vectors, rectangles and colors from dynamic properties and arrays.
+- Sped up GDScript dictionary field reads and lookups using array elements.
+- Reduced collection wrapping and string conversions in GDScript loops.
+- Reused StringName and NodePath conversions in C# dictionary lookups.
+- Reduced type checks when fetching nodes in GDScript and C#.
+- Shared method resolution across dynamic calls and standard Callables in compiled scripts.
+- Skipped object wrapping when C# checks a parent or child lookup for null.
+- Reused the validated instance ID when reading a live node from C#.
+- Sped up dynamic GDScript and C# calls with up to four scalar arguments.
+- Reduced the cost of checking whether engine objects are still alive.
+- Read collection sizes directly from Godot and avoided wrapper copies in C#.
+- Used stack storage for short-lived C# Variant argument arrays.
+- Reduced overhead for collection arguments in short GDScript functions.
+- Split C# implementation from script registration to avoid unrelated rebuilds.
+- Reduced temporary allocations in dynamic dictionary access and arithmetic.
+- Reduced overhead in engine singleton calls and individual draw commands.
+- Fixed nested classes resolving `super` against the outer class.
+- Preserved script overrides for direct calls to virtual methods such as `_gui_input`.
+- Fixed first-time command-line exports skipping native compilation.
+- Applied preset filters to project scripts while retaining runtime dependencies.
+- Preserved extensions and global script classes in selected-resource exports.
+- Fixed repeated selected-resource exports on Godot 4.4.
+- Prevented duplicate extension registries in mixed-addon exports.
+- Skipped excluded extension libraries in macOS Universal 2 packages.
+- Restored custom resources missing from the first export.
+- Preferred installed MSVC toolchains during automatic Windows compiler selection.
+- Fixed MSVC discovery with multiline and oversized environment variables.
+- Supported Windows temporary directories below directory junctions.
+- Fixed parallel GCC linking with spaces in temporary paths.
+
 ## 3.0.1
 
 - Compiled referenced GDScript and C# addons into the project library.
