@@ -1,3 +1,20 @@
+## 3.0.3
+
+- Reduced temporary copies during GDScript dictionary access and reused literal string keys.
+- Sped up dictionary lookups by key in GDScript and C#.
+- Sped up GDScript calls to engine methods with known signatures and reduced copies of RID and other immutable arguments.
+- Reduced conversions when constructing and passing Rect2 and Rect2i in GDScript.
+- Simplified engine singleton lookup while retaining per-call validity checks.
+- Sped up numeric field access on local structs in GDScript and C#.
+- Simplified NaN handling in GDScript and C# floating-point comparisons.
+- Reduced call stack bookkeeping for pure scalar GDScript functions.
+- Reduced component conversions for vectors, rectangles and colors with matching layouts.
+- Sped up reads, writes and appends for local GDScript arrays of vectors and colors.
+- Kept local numeric packed arrays in native storage across GDScript to_byte_array() calls.
+- Fixed the default alpha of new elements when growing local GDScript color arrays.
+- Inlined C# struct constructors that only assign parameters to numeric fields.
+- Skipped per-element locking for C# struct arrays proven private to a method.
+
 ## 3.0.2
 
 - Sped up GDScript Dictionary.get and indexed reads of small arrays.
