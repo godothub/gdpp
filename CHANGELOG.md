@@ -1,3 +1,21 @@
+## 3.0.4
+
+- Added support for creating, reading, updating and iterating over Godot generic arrays and dictionaries in C#.
+- Preserved element types and shared references when passing collections between GDScript and C#.
+- Reduced overhead when passing Variants and checking Godot objects for null in C#.
+- Reduced redundant type checks when reading typed object arrays.
+- Reduced copies of StringName and NodePath arguments in GDScript and C# engine calls.
+- Reused constant names in dynamic GDScript calls and signal emissions.
+- Extended reuse of literal dictionary keys in GDScript.
+- Reused generated files for unaffected scripts in incremental CLI builds of GDScript-only projects.
+- Sped up repeated script parsing and dependency scans for large scenes and resources.
+- Checked independent scripts in parallel and reused function indexes during compilation.
+- Reused compiler paths and source path mappings within each native build.
+- Avoided reapplying Windows build cache permissions when the access rules already match.
+- Enabled precompiled headers for larger Clang builds with automatic fallback to regular compilation.
+- Reduced repeated reads and checks of project snapshots during export.
+- Sped up export snapshots on Linux file systems that support file cloning.
+
 ## 3.0.3
 
 - Reduced temporary copies during GDScript dictionary access and reused literal string keys.
