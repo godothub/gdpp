@@ -1,3 +1,23 @@
+## 3.0.5
+
+- Fixed missing plugin scripts when a dynamically constructed load path passes through a local variable.
+- Fixed missing plugin scripts when a directory comes from another script or a path helper is called through its class name.
+- Added guidance for dynamic loads that do not identify a specific plugin directory.
+- Avoided pulling in scripts from unrelated plugins based on a filename alone.
+- Fixed a null method name in error reporting for Callable invocations.
+- Avoided packaging unrelated plugin scripts when a dictionary member matches a global class name.
+- Added resize, insert, range append, search and reverse operations for generic Godot arrays in C#.
+- Added duplication and read-only mode for generic Godot collections and merge support for generic dictionaries in C#.
+- Reduced conversions when reading and appending Godot array elements in C#.
+- Reduced temporary values when checking dictionary keys in GDScript and C#.
+- Improved script property and method caching when accessing many instances in turn.
+- Reused type and object ID information when reading objects from arrays, dictionaries and properties.
+- Reduced engine calls during dynamic dispatch and object validity checks on Variants.
+- Limited regeneration in incremental CLI builds of GDScript-only projects to affected scripts.
+- Reused the MSBuild server on repeated C# builds while keeping project files isolated.
+- Reduced repeated snapshot reads and scene dependency loads during export.
+- Shared result and error handling across generated script callbacks.
+
 ## 3.0.4
 
 - Added support for creating, reading, updating and iterating over Godot generic arrays and dictionaries in C#.
