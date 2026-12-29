@@ -8,6 +8,11 @@ on:
         type: string
         required: false
         default: main
+      performance_reference:
+        description: Immutable private source of the previous stable release
+        type: string
+        required: false
+        default: ""
       target:
         description: Compatibility target to run
         type: string
@@ -326,11 +331,12 @@ jobs:
       - name: Compare isolated GDScript baseline and AOT behavior/performance
         shell: bash
         env:
+          PERFORMANCE_REFERENCE: ${{ inputs.performance_reference }}
           GODOT: ${{ steps.godot.outputs.executable }}
         run: |
           set -euo pipefail
           parent="$GDPP_SOURCE_ROOT/build/ci/performance-parent"
-          python3 tools/prepare_performance_reference.py
+          python3 tools/prepare_performance_reference.py --reference "$PERFORMANCE_REFERENCE"
           if [[ -d "$parent" ]]; then
             (
               cd "$parent"

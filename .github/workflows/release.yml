@@ -40,6 +40,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
+      performance_reference: ${{ steps.reference.outputs.sha }}
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -85,6 +86,19 @@ jobs:
           if [[ "$PUBLISH" == true ]]; then
             test "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH"
           fi
+      - name: Pin the previous published source for all performance jobs
+        id: reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            > build/release-preflight/history.json
+          reference=$(python3 tools/prepare_performance_reference.py --select-release "$VERSION" \
+            < build/release-preflight/history.json)
+          [[ "$reference" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$reference" >> "$GITHUB_OUTPUT"
       - name: Verify the latest supported Godot stable frontend pin
         run: >-
           python3 tools/update_godot_frontend.py
@@ -129,6 +143,7 @@ jobs:
     uses: ./.github/workflows/godot-compatibility.yml
     with:
       source_ref: ${{ needs.preflight.outputs.source_sha }}
+      performance_reference: ${{ needs.preflight.outputs.performance_reference }}
       target: all
     secrets:
       GDPP_TOKEN: ${{ secrets.GDPP_TOKEN }}
