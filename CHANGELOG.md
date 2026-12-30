@@ -1,3 +1,51 @@
+## 3.0.6
+
+- Enabled C# to invoke GDScript and C# methods through Callable.Call().
+- Shared named method and Callable dispatch across both languages.
+- Reused the validated script instance when calling a method on self by name.
+- Reduced argument packing and result conversions for named calls on script objects held in a Variant.
+- Shared fixed engine signatures across both languages to avoid repeated argument checks.
+- Reused method lookups by receiver type, method name and argument count.
+- Passed numbers and vectors directly between scripts and reduced array and dictionary copies.
+- Skipped redundant Variant conversions when a call immediately returns a number or vector to typed code.
+- Released unused script results without creating temporary managed wrappers.
+- Fixed compilation of conversions between generic Godot collections and Variant in C#.
+- Fixed C# Variant conversions to vectors, rectangles and colors.
+- Removed full-size temporary buffers for write-only Godot arrays.
+- Reduced argument conversions when passing arrays and dictionaries to inherited GDScript methods.
+- Reused field bindings for script objects accessed through parameters and loop locals.
+- Reduced cache collisions when alternating between script instances.
+- Reduced conversions for numeric array operations and dictionary lookups in GDScript and C#.
+- Read fully validated array and dictionary ranges directly in GDScript and C# loops.
+- Reused collection reads across classes through read-only helpers, even when they reorder arguments.
+- Reduced dictionary copies and return value conversions in GDScript Dictionary.get().
+- Sped up integer and constant string key lookups in read-only GDScript loops.
+- Reused validated index ranges in loops over numeric and vector arrays.
+- Batched repeated reads of ordinary GDScript numeric arrays based on actual usage.
+- Skipped redundant bounds checks when C# array loops already enforce the same limits.
+- Reduced temporary objects when reading nodes and script fields from GDScript arrays.
+- Removed duplicate caches for StringName and NodePath literals in loops.
+- Reduced Variant copies in read-only GDScript utility calls.
+- Reduced temporary Variant copies during array reads and local variable assignments.
+- Batched reads of contiguous ranges in numeric Godot arrays from C#.
+- Deferred Godot array creation for faster appends to typed numeric arrays in C#.
+- Reused object IDs for null checks on C# array elements while checking liveness on each access.
+- Reduced temporary objects when iterating arrays and retrieving dictionary keys and values in C#.
+- Narrowed incremental builds using script dependencies and resolved resource UIDs.
+- Reused verified GDScript output and reflection data within an editor session.
+- Reused unchanged C# bindings and generated C++ in mixed projects.
+- Preserved GDScript build caches when C# method bodies changed without affecting script interfaces.
+- Limited embedded script scans to the required scenes, resources and tools.
+- Reused scans of unchanged standard scenes and resources across editor sessions.
+- Avoided reloading unrelated scenes and resources through custom resource loaders.
+- Reduced redundant reads of large files and temporary copies during export.
+- Shared repeated exception handling and debugging code in generated C++.
+- Removed redundant error checks from direct script calls returning numbers or booleans.
+- Reduced native library size by sharing object and built-in type conversions across scripts.
+- Generated only the target precision for project and addon exports.
+- Separated semantic analysis, code generation and output publishing in the compiler.
+- Separated resource transformation and script reflection from editor export orchestration.
+
 ## 3.0.5
 
 - Fixed missing plugin scripts when a dynamically constructed load path passes through a local variable.
