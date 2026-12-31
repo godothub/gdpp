@@ -1,3 +1,32 @@
+## 3.1.0
+
+- Optimized more collection loops in long methods.
+- Preserved collection read optimizations across independent early returns and exception handlers.
+- Sped up C# length checks, indexing and iteration on Godot arrays.
+- Reduced repeated null and length checks when C# loops over numeric arrays.
+- Sped up null checks when indexing and iterating over node arrays in C#.
+- Accelerated bulk lookups and repeated misses in C# dictionaries with integer keys.
+- Reduced enumerator allocations when C# iterates over Godot dictionaries.
+- Read numeric and vector key-value pairs in one host call during C# dictionary iteration.
+- Reduced temporary storage for collection lengths and fixed-key lookups.
+- Sped up GDScript Dictionary.get() calls with constant string keys in loops.
+- Reduced temporary objects when GDScript reads Variants from arrays and dictionaries.
+- Reduced locking and copying when GDScript indexes arrays.
+- Sped up in-place array writes for integers, floats and booleans.
+- Sped up property and method access on nodes read from typed GDScript arrays.
+- Reduced argument copies and temporary buffers when GDScript and C# call engine methods.
+- Reduced temporary Variants for null values and default arguments.
+- Reduced repeated method lookups when calling scripts by name.
+- Sped up type checks for typed arrays and dictionaries passed between scripts.
+- Reduced container argument copies when GDScript calls other scripts.
+- Reduced repeated thread-local lookups during calls between scripts.
+- Parallelized SDK header and source checks and reduced repeated header reads.
+- Parallelized import dependency discovery and verification of imported resources and add-on directories.
+- Reduced build memory usage by streaming native library checksums.
+- Sped up verification of large files, resources and assemblies during Windows exports.
+- Enabled more aggressive inlining for C++ generated from GDScript on Windows.
+- Sped up C# numeric array reads and Godot collection lookups on Windows.
+
 ## 3.0.6
 
 - Enabled C# to invoke GDScript and C# methods through Callable.Call().
