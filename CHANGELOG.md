@@ -1,3 +1,34 @@
+## 3.2.0
+
+- Enabled cross-language and cross-assembly inlining for verified arithmetic, value-type operations and short loops.
+- Sped up calls by name and Callable dispatch between GDScript and C#.
+- Reduced repeated signature checks for signal callbacks bound to fixed methods.
+- Reused type inference, semantic analysis and generated code across CLI, editor and addon builds.
+- Limited reanalysis and recompilation after script edits using call and inheritance dependencies.
+- Kept script analysis cached across unrelated project settings and editor rewrites.
+- Reused C# link results when edits leave the linker's inputs unchanged.
+- Split large C++ translation units by method and grouped small helpers with their sole caller.
+- Reduced temporary copies when passing arrays and dictionaries between GDScript and C#.
+- Tracked collection access across branches and recursive calls to avoid repeated reads and conversions in loops.
+- Reused non-escaping object and array results across branches to reduce allocations.
+- Shared equivalent engine call wrappers to reduce generated C++ size.
+- Reduced repeated lookups when switching between many script instances.
+- Reduced type lookups and argument conversions in engine calls.
+- Reduced locking and temporary objects when iterating Godot dictionaries in C#.
+- Sped up fixed-key dictionary reads in GDScript loops.
+- Sped up bulk appends and reads for numeric arrays.
+- Reduced temporary allocations when C# writes numbers to Godot arrays and dictionaries.
+- Tracked interfaces and inlined bodies separately to avoid unrelated rebuilds across assemblies.
+- Reused resource conversions by dependency and reduced snapshot copying on repeated exports.
+- Reused verified native object files across `gdpp export` runs.
+- Fixed stale bindings after changing an assembly version or switching plugin implementations.
+- Fixed a potential dangling reference to packed arrays returned by indirect calls.
+- Fixed stale direct and inherited references after anonymous enum values changed.
+- Fixed stale callers after a subclass switched between a synchronous method and a coroutine.
+- Fixed incorrect script type checks in `is_class()` and `IsClass()` after native export.
+- Fixed stale text scenes and resources after same-second edits in fully native exports.
+- Fixed a resource worker crash during direct exports from Godot .NET.
+
 ## 3.1.0
 
 - Optimized more collection loops in long methods.
