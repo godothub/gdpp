@@ -125,6 +125,7 @@ jobs:
     uses: ./.github/workflows/core.yml
     with:
       source_ref: ${{ needs.preflight.outputs.source_sha }}
+      performance_reference: ${{ needs.preflight.outputs.performance_reference }}
     secrets:
       GDPP_TOKEN: ${{ secrets.GDPP_TOKEN }}
 

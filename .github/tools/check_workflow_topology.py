@@ -270,6 +270,15 @@ def main() -> int:
     for name in ("core.yml", "godot-compatibility.yml"):
         require_single_revision(name, workflows[name])
 
+    mixed = [step for step in workflows["core.yml"]["jobs"]["managed-aot"]["steps"]
+             if "tools/run_mixed_comparison.py" in step.get("run", "")]
+    if (len(mixed) != 1 or mixed[0].get("continue-on-error") or
+            mixed[0].get("env", {}).get("PERFORMANCE_REFERENCE") != "${{ inputs.performance_reference }}" or
+            any(item not in mixed[0]["run"] for item in (
+                'tools/prepare_performance_reference.py --reference "$PERFORMANCE_REFERENCE"',
+                '--addon example/addons/gdpp', '--reference-addon "$parent/example/addons/gdpp"'))):
+        fail("Mixed Release calls require independent candidate and reference builds on the same runner")
+
     tsan = workflows["core.yml"]["jobs"]["tsan"]
     if tsan.get("env", {}).get("CXX") != "g++-12":
         fail("TSan must select the compiler/runtime with timed-condition-variable support")
@@ -672,6 +681,10 @@ def main() -> int:
             fail(f"{job_name} must use the immutable preflight source SHA")
         if job.get("secrets", {}).get("GDPP_TOKEN") != "${{ secrets.GDPP_TOKEN }}":
             fail(f"{job_name} must pass only the explicit source token")
+        if job_name in ("core-gate", "godot-gate") and job["with"].get("performance_reference") != (
+            "${{ needs.preflight.outputs.performance_reference }}"
+        ):
+            fail(f"{job_name} must use the previous stable source pinned by preflight")
 
     package_workflow = workflows["package-release.yml"]
     require_private_source_contract("package-release.yml", package_workflow)

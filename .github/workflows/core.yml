@@ -3,6 +3,11 @@ name: Compiler core
 on:
   workflow_call:
     inputs:
+      performance_reference:
+        description: Immutable private source of the previous stable release
+        type: string
+        required: false
+        default: ""
       roslyn_full:
         description: Require native Roslyn compiler bootstrap and deterministic output parity
         type: boolean
@@ -162,6 +167,7 @@ jobs:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
           version: "4.8"
           edition: dotnet
+          templates: host
       - id: native_godot
         if: steps.version.outputs.managed == 'true'
         uses: ./.github/actions/setup-godot
@@ -191,6 +197,26 @@ jobs:
         run: |
           python3 tools/run_managed_comparison.py --gdpp build/managed-aot/bin/gdpp \
             --cxx clang++ --enforce-graph-budget --output build/managed-aot/managed-graph.json
+      - name: Compare mixed Release calls with the official player and previous build
+        if: steps.version.outputs.managed == 'true' && !inputs.platform_smoke
+        env:
+          PERFORMANCE_REFERENCE: ${{ inputs.performance_reference }}
+          EDITOR: ${{ steps.godot.outputs.executable }}
+          NATIVE_EDITOR: ${{ steps.native_godot.outputs.executable }}
+        run: |
+          set -euo pipefail
+          parent="$GDPP_SOURCE_ROOT/build/ci/performance-parent"
+          python3 tools/prepare_performance_reference.py --reference "$PERFORMANCE_REFERENCE"
+          (
+            cd "$parent"
+            cmake --preset plugin -DCMAKE_BUILD_TYPE=Release -DGDPP_BUILD_TESTS=OFF \
+              -DGDPP_GODOT_EXECUTABLE="$NATIVE_EDITOR"
+            cmake --build --preset plugin --parallel --target gdpp_addon
+          )
+          python3 tools/run_mixed_comparison.py --editor "$EDITOR" \
+            --packages "$(dirname "$EDITOR")/GodotSharp/Tools/nupkgs" \
+            --addon example/addons/gdpp --reference-addon "$parent/example/addons/gdpp" \
+            --output build/managed-aot/mixed-calls.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Require a working native Roslyn compiler
         if: steps.version.outputs.managed == 'true' && inputs.roslyn_full && !inputs.platform_smoke
         run: cmake --build --preset managed-aot --target gdpp_roslyn_acceptance
