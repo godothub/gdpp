@@ -93,6 +93,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     strategy:
+      max-parallel: 2
       fail-fast: false
       matrix:
         version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'editor-input' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.4.1","4.5.2","4.6.3","4.7.2","4.8"]') }}
@@ -162,23 +163,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.4.1","4.5.2","4.6.3","4.7.2","4.8"]') }}
+        version: ${{ fromJSON(inputs.target != 'all' && inputs.target != 'project-corpus' && format('["{0}"]', inputs.target) || '["4.5.2","4.4.1","4.8","4.7.2","4.6.3"]') }}
     steps:
-      - name: Check out public pipeline
+      - &public-checkout
+        name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/checkout-source
+      - &pinned-source
+        uses: ./.github/actions/checkout-source
         with:
           ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
-      - id: godot
+      - &linux-godot
+        id: godot
         uses: ./.github/actions/setup-godot
         with:
           source-root: ${{ env.GDPP_SOURCE_ROOT }}
           version: ${{ matrix.version }}
           templates: linux
       - id: oracle
+        if: matrix.version != '4.8'
         name: Install the latest supported GDScript semantic oracle
         uses: ./.github/actions/setup-godot
         with:
@@ -199,7 +204,7 @@ jobs:
           cmake --preset plugin
           -DCMAKE_BUILD_TYPE=Release
           -DGDPP_GODOT_EXECUTABLE=${{ steps.godot.outputs.executable }}
-          -DGDPP_GDSCRIPT_ORACLE_EXECUTABLE=${{ steps.oracle.outputs.executable }}
+          -DGDPP_GDSCRIPT_ORACLE_EXECUTABLE=${{ steps.oracle.outputs.executable || steps.godot.outputs.executable }}
           -DGDPP_BUILD_PERFORMANCE_BASELINE=ON
           -DGDPP_ENABLE_EDITOR_GUI_TESTS=ON
       - name: Build compiler plugin and direct native targets
@@ -213,7 +218,8 @@ jobs:
           -R '^gdpp\.compatibility\.language_parity$'
       # Run exports and benchmarks before the editor lifecycle suite
       # changes the example project's registry and build cache.
-      - name: Preflight project and export plugin
+      - &project-preflight
+        name: Preflight project and export plugin
         shell: bash
         env:
           GODOT: ${{ steps.godot.outputs.executable }}
@@ -329,11 +335,12 @@ jobs:
             exit 1
           fi
       - name: Compare isolated GDScript baseline and AOT behavior/performance
+        if: ${{ inputs.target != 'all' || matrix.version == '4.4.1' || matrix.version == '4.5.2' }}
         shell: bash
-        env:
+        env: &history-environment
           PERFORMANCE_REFERENCE: ${{ inputs.performance_reference }}
           GODOT: ${{ steps.godot.outputs.executable }}
-        run: |
+        run: &runtime-history |
           set -euo pipefail
           parent="$GDPP_SOURCE_ROOT/build/ci/performance-parent"
           python3 tools/prepare_performance_reference.py --reference "$PERFORMANCE_REFERENCE"
@@ -395,10 +402,14 @@ jobs:
             --output-directory build/ci/sdk-export-failure \
             --immutability-state build/ci/example-extension-state.json
       - name: Run compiler and Godot integration tests
-        # Ordinary EditorInterface Play intentionally remains the engine's own GUI launch.
+        # Run shared compiler checks once in a full matrix, or on the
+        # selected editor in a targeted run. Parity ran above if registered.
+        env:
+          EXCLUDE_LABELS: ${{ inputs.target == 'all' && matrix.version != '4.8' && '^(standalone-codegen|core|engine-independent)$' || '^standalone-codegen$' }}
         run: >-
           xvfb-run -a -s "-screen 0 1280x720x24 -nolisten tcp"
-          ctest --preset plugin --label-exclude '^standalone-codegen$' --no-tests=error
+          ctest --preset plugin --label-exclude "$EXCLUDE_LABELS" --no-tests=error
+          -E '^gdpp\.compatibility\.language_parity$'
       - name: Export and run independent GDExtension inheritance project
         shell: bash
         env:
@@ -520,6 +531,39 @@ jobs:
             echo 'Attached GDExtension export emitted a forbidden diagnostic.'
             exit 1
           fi
+  performance:
+    needs: source
+    if: ${{ inputs.target == 'all' }}
+    name: Runtime performance / Godot ${{ matrix.version }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["4.7.2", "4.6.3", "4.8"]
+    steps:
+      - *public-checkout
+      - *pinned-source
+      - *linux-godot
+      - name: Install wire-format oracle
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l \
+            apt-get -o Acquire::Retries=3 install -y protobuf-compiler
+      - name: Build only the plugin and native performance control
+        env:
+          GODOT: ${{ steps.godot.outputs.executable }}
+        run: |
+          cmake --preset plugin -DCMAKE_BUILD_TYPE=Release \
+            -DGDPP_GODOT_EXECUTABLE="$GODOT" -DGDPP_BUILD_PERFORMANCE_BASELINE=ON
+          cmake --build --preset plugin --parallel --target gdpp_addon gdpp_performance_native_baseline
+      - *project-preflight
+      - name: Compare isolated GDScript baseline and AOT behavior/performance
+        shell: bash
+        env: *history-environment
+        run: *runtime-history
+
   project-corpus:
     needs: source
     if: ${{ inputs.target == 'all' || inputs.target == 'project-corpus' || inputs.target == '4.8' }}
@@ -735,6 +779,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     strategy:
+      max-parallel: 4
       fail-fast: false
       matrix:
         include:
@@ -742,31 +787,31 @@ jobs:
             id: konado
             manifest: test/compatibility/konado.json
             supplemental_engine: "4.8"
-          - name: Pixelorama
-            id: pixelorama
-            manifest: test/compatibility/pixelorama.json
-          - name: Open RPG
-            id: open-rpg
-            manifest: test/compatibility/open_rpg.json
           - name: Source of Mana
             id: source-of-mana
             manifest: test/compatibility/source_of_mana.json
             supplemental_engine: "4.8"
+          - name: Pixelorama
+            id: pixelorama
+            manifest: test/compatibility/pixelorama.json
           - name: Terrain3D
             id: terrain3d
             manifest: test/compatibility/terrain3d.json
+          - name: Open RPG
+            id: open-rpg
+            manifest: test/compatibility/open_rpg.json
           - name: Godobuf
             id: godobuf
             manifest: test/compatibility/godobuf.json
-          - name: Sunshine Clouds 2
-            id: sunshine-clouds2
-            manifest: test/compatibility/sunshine_clouds2.json
-          - name: Dialogue Manager
-            id: dialogue-manager
-            manifest: test/compatibility/dialogue_manager.json
           - name: Phantom Camera
             id: phantom-camera
             manifest: test/compatibility/phantom_camera.json
+          - name: Dialogue Manager
+            id: dialogue-manager
+            manifest: test/compatibility/dialogue_manager.json
+          - name: Sunshine Clouds 2
+            id: sunshine-clouds2
+            manifest: test/compatibility/sunshine_clouds2.json
     steps:
       - name: Check out public pipeline
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7

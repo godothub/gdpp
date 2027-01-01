@@ -438,4 +438,4 @@ jobs:
       - name: Run instrumented compiler tests
         env:
           TSAN_OPTIONS: halt_on_error=1
-        run: ctest --test-dir build/ci-tsan --output-on-failure
+        run: ctest --test-dir build/ci-tsan --parallel 2 --no-tests=error --output-on-failure

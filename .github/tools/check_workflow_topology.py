@@ -310,18 +310,31 @@ def main() -> int:
     if any(version not in fast_matrix for version in ("4.4.1", "4.5.2", "4.6.3", "4.7.2", "4.8")):
         fail("The fast GUI gate must cover all supported Godot versions")
     engine = compatibility["jobs"]["engine"]
-    performance = [step["run"] for step in engine["steps"]
-                   if "tools/run_performance_gate.py" in step.get("run", "")]
-    if len(performance) != 1 or any(item not in performance[0] for item in (
-            "python3 tools/prepare_performance_reference.py", "for performance_mode in native bridge",
-            'run_performance_case "$parent" --record-reference', '--reference-report "$parent/',
-            'run_performance_case "$GDPP_SOURCE_ROOT" "${history_options[@]}"')):
-        fail("The engine gate requires same-runner performance history in both runtime modes")
+    dedicated = compatibility["jobs"]["performance"]
+    separate_versions = dedicated["strategy"]["matrix"]["version"]
+    if (dedicated.get("if") != "${{ inputs.target == 'all' }}" or
+            sorted(separate_versions) != ["4.6.3", "4.7.2", "4.8"]):
+        fail("Full releases must split exactly the three longest runtime comparisons")
+    inline = "${{ inputs.target != 'all' || matrix.version == '4.4.1' || matrix.version == '4.5.2' }}"
+    for job, condition in ((engine, inline), (dedicated, None)):
+        performance = [step for step in job["steps"] if "tools/run_performance_gate.py" in step.get("run", "")]
+        if (job.get("continue-on-error") or job["strategy"].get("fail-fast") is not False or
+                len(performance) != 1 or performance[0].get("if") != condition or
+                performance[0].get("continue-on-error") or
+                performance[0].get("env", {}).get("PERFORMANCE_REFERENCE") != "${{ inputs.performance_reference }}" or
+                any(item not in performance[0]["run"] for item in (
+                    'tools/prepare_performance_reference.py --reference "$PERFORMANCE_REFERENCE"',
+                    "for performance_mode in native bridge", "--ordinary-addon-bridge",
+                    "--repeats 5", "--samples 9", "--iterations 100000",
+                    'run_performance_case "$parent" --record-reference', '--reference-report "$parent/',
+                    'run_performance_case "$GDPP_SOURCE_ROOT" "${history_options[@]}"'))):
+            fail("Each editor requires same-runner performance history in both runtime modes")
     engine_matrix = engine["strategy"]["matrix"]["version"]
     if (engine.get("continue-on-error") or engine.get("if") != (
             "${{ inputs.target != 'project-corpus' && inputs.target != 'editor-input' }}")
-            or any(f'"{version}"' not in engine_matrix for version in ("4.7.2", "4.8"))):
-        fail("Godot compatibility must run the 4.7 and 4.8 engine gates")
+            or any(engine_matrix.count(f'"{version}"') != 1
+                   for version in ("4.4.1", "4.5.2", *separate_versions))):
+        fail("Godot compatibility must run each supported engine exactly once")
     fast_steps = [step for step in fast_gui.get("steps", [])
                   if "test/editor_progress_input_test.py" in step.get("run", "")]
     if len(fast_steps) != 1:
@@ -389,10 +402,13 @@ def main() -> int:
         fail("Godot compatibility must run its full lifecycle suite inside the virtual display")
     if "if" in lifecycle or lifecycle.get("continue-on-error"):
         fail("Godot lifecycle display validation cannot skip or ignore failures")
-    if shlex.split(lifecycle["run"])[-6:] != [
-            "ctest", "--preset", "plugin", "--label-exclude",
-            "^standalone-codegen$", "--no-tests=error"]:
-        fail("Godot lifecycle may exclude only the standalone compiler codegen corpus")
+    exclusions = ("${{ inputs.target == 'all' && matrix.version != '4.8' && "
+                  "'^(standalone-codegen|core|engine-independent)$' || '^standalone-codegen$' }}")
+    if (lifecycle.get("env", {}).get("EXCLUDE_LABELS") != exclusions or
+            shlex.split(lifecycle["run"])[-8:] != [
+                "ctest", "--preset", "plugin", "--label-exclude", "$EXCLUDE_LABELS",
+                "--no-tests=error", "-E", r"^gdpp\.compatibility\.language_parity$"]):
+        fail("Only shared compiler checks and separately required parity may leave the lifecycle selection")
     gui_configurations = [
         (index, step) for index, step in enumerate(engine_steps)
         if step.get("name") == "Configure compiler plugin and SDK"
@@ -724,13 +740,16 @@ def main() -> int:
     if "artifact_run_id" in smoke_source_text:
         fail("release package smoke cannot accept an unauthenticated artifact run identifier")
     smoke_matrix = smoke_workflow["jobs"]["desktop"]["strategy"]["matrix"]["include"]
-    actual_smokes = sorted((entry["archive"], entry["os"], entry["toolchain"]) for entry in smoke_matrix)
+    actual_smokes = sorted(
+        (entry["archive"], entry["os"], entry["platform_host"], entry["toolchain"], entry["compiler"])
+        for entry in smoke_matrix
+    )
     expected_smokes = sorted(
         (
-            ("gdpp.zip", "macos-26", "clang"),
-            ("gdpp.zip", "ubuntu-22.04", "gcc"),
-            ("gdpp.zip", "windows-2025", "msvc"),
-            ("gdpp.zip", "windows-2025", "mingw"),
+            ("gdpp.zip", "macos-26", "mac-universal", "clang", "clang++"),
+            ("gdpp.zip", "ubuntu-22.04", "linux-x64", "gcc", "g++"),
+            ("gdpp.zip", "windows-2025", "windows-x64", "msvc", "cl.exe"),
+            ("gdpp.zip", "windows-2025", "windows-x64", "mingw", "g++.exe"),
         )
     )
     if actual_smokes != expected_smokes:

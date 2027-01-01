@@ -95,10 +95,15 @@ jobs:
             arguments+=("-DCMAKE_CXX_COMPILER=cl.exe")
           fi
           cmake "${arguments[@]}"
+      - name: Verify platform dependencies before building the SDK
+        run: ctest --preset release --no-tests=error -R '^gdpp\.build\.source_ownership$'
       - name: Build compiler and Host SDK
         run: cmake --build --preset release --parallel
       - name: Run release tests
-        run: ctest --preset release
+        run: |
+          arguments=(--preset release --no-tests=error -E '^gdpp\.build\.source_ownership$')
+          if [[ "$RUNNER_OS" == Windows ]]; then arguments+=(--parallel 2); fi
+          ctest "${arguments[@]}"
       - name: Build and test the separate Windows GCC Host SDK
         if: runner.os == 'Windows'
         run: |

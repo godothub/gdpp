@@ -32,29 +32,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform_host: mac
+          - platform_host: mac-universal
             toolchain: clang
+            compiler: clang++
             os: macos-26
             preset: macOS Universal
             archive: gdpp.zip
             payload_platform: macos
             payload_architecture: universal
-          - platform_host: linux
+          - platform_host: linux-x64
             toolchain: gcc
+            compiler: g++
             os: ubuntu-22.04
             preset: Linux x86_64
             archive: gdpp.zip
             payload_platform: linux
             payload_architecture: x86_64
-          - platform_host: win
+          - platform_host: windows-x64
             toolchain: msvc
+            compiler: cl.exe
             os: windows-2025
             preset: Windows x86_64
             archive: gdpp.zip
             payload_platform: windows
             payload_architecture: x86_64
-          - platform_host: win
+          - platform_host: windows-x64
             toolchain: mingw
+            compiler: g++.exe
             os: windows-2025
             preset: Windows x86_64
             archive: gdpp.zip
@@ -99,22 +103,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            host=windows-x64
-            compiler=cl.exe
-            if [[ "${{ matrix.toolchain }}" == mingw ]]; then
-              compiler=g++.exe
-            fi
-          else
-            host=linux-x64
-            compiler=g++
-          fi
           version="$(sed -n 's/^version="\([^"]*\)"$/\1/p' example/addons/gdpp/plugin.cfg)"
           python3 test/compiler_package_smoke.py \
             --archive build/release-package-smoke/archive/gdpp-compiler.zip \
-            --host "$host" --version "$version" \
+            --host "${{ matrix.platform_host }}" --version "$version" \
             --work-root build/release-package-smoke/compiler \
-            --godot "${{ steps.godot.outputs.executable }}" --cpp-compiler "$compiler"
+            --godot "${{ steps.godot.outputs.executable }}" --cpp-compiler "${{ matrix.compiler }}"
       - name: Install the final ZIP into a clean customer project
         shell: bash
         run: |
@@ -149,30 +143,26 @@ jobs:
           python3 tools/package_platform_release.py \
             --validate-addon "$project/addons/gdpp" \
             --package standard
-      - name: Verify installed editor exports and cache layouts
+      - name: Verify installed editor exports
         run: |
           set -euo pipefail
-          compiler=g++
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            compiler=cl.exe
-            if [[ "${{ matrix.toolchain }}" == mingw ]]; then compiler=g++.exe; fi
-          elif [[ "$RUNNER_OS" == macOS ]]; then
-            compiler=clang++
-          fi
           python3 test/cold_editor_lifecycle_test.py \
             --godot "${{ steps.godot.outputs.executable }}" \
             --addon "$GDPP_SOURCE_ROOT/build/release-package-smoke/客户项目-é/addons/gdpp" \
             --work-root build/release-package-smoke/disabled-exports \
             --platform '${{ matrix.payload_platform }}' \
             --architecture '${{ matrix.payload_architecture }}' \
-            --cpp-compiler "$compiler" --installed-addon --phase ordinary
+            --cpp-compiler "${{ matrix.compiler }}" --installed-addon --phase ordinary
+      - name: Verify hidden and visible project cache layouts
+        run: |
+          set -euo pipefail
           python3 test/project_data_layout_test.py \
             --godot "${{ steps.godot.outputs.executable }}" \
             --addon "$GDPP_SOURCE_ROOT/build/release-package-smoke/客户项目-é/addons/gdpp" \
             --work-root build/release-package-smoke/cache-layouts \
             --platform '${{ matrix.payload_platform }}' \
             --architecture '${{ matrix.payload_architecture }}' \
-            --cpp-compiler "$compiler" --installed-addon --modes release
+            --cpp-compiler "${{ matrix.compiler }}" --installed-addon --modes release
       - name: Verify authenticated export transactions from the installed package
         env:
           GODOT: ${{ steps.godot.outputs.executable }}
@@ -190,18 +180,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          compiler=g++
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            compiler=cl.exe
-            if [[ "${{ matrix.toolchain }}" == mingw ]]; then compiler=g++.exe; fi
-          elif [[ "$RUNNER_OS" == macOS ]]; then
-            compiler=clang++
-          fi
           python3 test/mixed_inheritance_test.py \
             --godot "${{ steps.godot.outputs.executable }}" \
             --addon "$GDPP_SOURCE_ROOT/build/release-package-smoke/客户项目-é/addons/gdpp" \
             --work-root build/release-package-smoke/mixed-inheritance \
-            --cpp-compiler "$compiler" --export
+            --cpp-compiler "${{ matrix.compiler }}" --export
       - name: Import, export, run and audit the installed package
         shell: bash
         env:
