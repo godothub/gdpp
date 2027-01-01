@@ -104,6 +104,35 @@ class SetupEditorDisplayTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
         self.assertIn(SUMMARY, log.read_text())
 
+    def test_display_startup_retries_in_a_fresh_runtime_once(self) -> None:
+        paths = []
+
+        def probe(environment, log):
+            paths.append(Path(environment["XDG_RUNTIME_DIR"]))
+            if len(paths) == 1:
+                log.write(b"first probe")
+                raise display.ProbeStartupError("probe-exit")
+            log.write(SUMMARY.encode())
+
+        with mock.patch.object(display, "query_manifest", return_value=self.manifest), \
+                mock.patch.object(display, "run_probe", side_effect=probe), redirect_stdout(io.StringIO()):
+            display.configure(self.environment)
+        self.assertEqual(len(set(paths)), 2)
+        self.assertEqual((paths[0] / "vulkaninfo.log").read_bytes(), b"first probe")
+        self.assertNotIn(str(paths[0]), self.env_file.read_text())
+        self.assertIn(str(paths[1]), self.env_file.read_text())
+
+    def test_display_failures_are_bounded_and_crashes_are_not_retried(self) -> None:
+        for status, attempts in ((1, 2), (127, 1), (139, 1), (-9, 1)):
+            with self.subTest(status=status), \
+                    mock.patch.object(display, "query_manifest", return_value=self.manifest), \
+                    mock.patch.object(display.subprocess, "Popen") as launch, redirect_stdout(io.StringIO()):
+                launch.return_value.wait.return_value = status
+                with self.assertRaisesRegex(display.DisplaySetupError, "^probe-exit$"):
+                    display.configure(self.environment)
+                self.assertEqual(launch.call_count, attempts)
+                self.assertEqual(self.env_file.read_text(), "EXISTING=value\n")
+
     def test_failure_keeps_system_output_private_and_does_not_export_a_provider(self) -> None:
         def probe(unused, log):
             log.write(b"/private/customer/driver.so: secret-token\n")

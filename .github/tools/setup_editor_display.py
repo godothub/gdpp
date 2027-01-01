@@ -24,6 +24,10 @@ class DisplaySetupError(RuntimeError):
     """A fixed cause safe to print outside the private system log."""
 
 
+class ProbeStartupError(DisplaySetupError):
+    """A normal failure exit from the initial display capability probe."""
+
+
 def select_manifest(package_files: str) -> Path:
     candidates = {
         Path(line) for line in package_files.splitlines()
@@ -66,6 +70,8 @@ def run_probe(environment: dict[str, str], log) -> None:
             pass
         process.wait(timeout=5)
         raise DisplaySetupError("probe-timeout") from None
+    if returncode == 1:
+        raise ProbeStartupError("probe-exit")
     if returncode:
         raise DisplaySetupError("probe-exit")
 
@@ -78,6 +84,16 @@ def verify_summary(payload: str) -> None:
 
 
 def configure(environment: dict[str, str]) -> None:
+    try:
+        configure_once(environment)
+    except ProbeStartupError:
+        # A transient Xvfb start may fail on a busy host. Keep the first
+        # private log and allocate a new display and runtime directory.
+        print("GDPP_EDITOR_DISPLAY_RETRY=probe-exit", flush=True)
+        configure_once(environment)
+
+
+def configure_once(environment: dict[str, str]) -> None:
     runner_temp = environment.get("RUNNER_TEMP", "")
     github_env = environment.get("GITHUB_ENV", "")
     if (not runner_temp or not github_env or any(char in runner_temp + github_env for char in "\r\n")
