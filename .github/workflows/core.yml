@@ -303,6 +303,8 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           token: ${{ secrets.GDPP_TOKEN }}
+      # Project cache checks fingerprint the whole CLI on each invocation.
+      # Compress DWARF at link time in all three Linux sanitizer builds.
       - name: Configure undefined-behavior instrumentation
         shell: bash
         run: |
@@ -312,7 +314,7 @@ jobs:
             -DGDPP_BUILD_TESTS=ON \
             -DGDPP_WARNINGS_AS_ERRORS=ON \
             '-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer' \
-            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=undefined'
+            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=undefined -Wl,--compress-debug-sections=zlib'
       - name: Build instrumented compiler and tests
         run: cmake --build build/ci-ubsan --parallel
       - name: Run instrumented compiler tests
@@ -344,7 +346,7 @@ jobs:
             -DGDPP_BUILD_TESTS=ON \
             -DGDPP_WARNINGS_AS_ERRORS=ON \
             '-DCMAKE_CXX_FLAGS=-fsanitize=address -fno-omit-frame-pointer' \
-            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address'
+            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address -Wl,--compress-debug-sections=zlib'
       - name: Build instrumented compiler and tests
         run: cmake --build build/ci-asan --parallel
       - name: Run instrumented compiler tests
@@ -432,7 +434,7 @@ jobs:
             -DGDPP_BUILD_TESTS=ON \
             -DGDPP_WARNINGS_AS_ERRORS=ON \
             '-DCMAKE_CXX_FLAGS=-fsanitize=thread -fno-omit-frame-pointer' \
-            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread'
+            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread -Wl,--compress-debug-sections=zlib'
       - name: Build instrumented compiler and tests
         run: cmake --build build/ci-tsan --parallel
       - name: Run instrumented compiler tests
